@@ -7,9 +7,11 @@ import httpx
 from app.config import Settings
 
 from .base import Provider
+from .binance import BinanceProvider
 from .fynd import FyndProvider
-from .oneinch import OneInchProvider
+from .lifi import LifiProvider
 from .okx import OkxProvider
+from .zerox import ZeroExProvider
 
 
 def build_providers(settings: Settings, client: httpx.AsyncClient) -> list[Provider]:
@@ -17,7 +19,9 @@ def build_providers(settings: Settings, client: httpx.AsyncClient) -> list[Provi
     return [
         FyndProvider(settings, client),
         OkxProvider(settings, client),
-        OneInchProvider(settings, client),
+        ZeroExProvider(settings, client),
+        BinanceProvider(settings, client),
+        LifiProvider(settings, client),
     ]
 
 
@@ -25,6 +29,8 @@ __all__ = [
     "Provider",
     "FyndProvider",
     "OkxProvider",
-    "OneInchProvider",
+    "ZeroExProvider",
+    "BinanceProvider",
+    "LifiProvider",
     "build_providers",
 ]

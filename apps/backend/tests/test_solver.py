@@ -18,11 +18,29 @@ def test_net_output_clamped_at_zero():
     assert enriched.net_output == "0"
 
 
-def test_gas_cost_fn_used_when_provider_gives_zero():
-    q = make_quote("okx", amount_out="1000", gas_cost="0")
-    enriched = enrich_net_output(q, gas_cost_fn=lambda _q: 25)
+def test_uniform_gas_price_applied_via_token_out_per_wei():
+    # gas_units x gas_price_wei x token_out_per_wei = 100 x 2 x 0.125 = 25
+    q = make_quote("okx", amount_out="1000", gas=100, token_out_per_wei=0.125)
+    enriched = enrich_net_output(q, gas_price_wei=2)
     assert enriched.gas_cost_in_token_out == "25"
     assert enriched.net_output == "975"
+
+
+def test_fallback_price_fills_quotes_without_their_own():
+    # A provider (e.g. 0x/Binance) with no token_out_per_wei uses the on-chain fallback price.
+    q = make_quote("0x", amount_out="1000", gas=100)  # token_out_per_wei is None
+    enriched = enrich_net_output(q, gas_price_wei=2, fallback_token_out_per_wei=0.125)
+    assert enriched.gas_cost_in_token_out == "25"  # 100 * 2 * 0.125
+    assert enriched.net_output == "975"
+
+
+def test_same_gas_price_isolates_gas_units():
+    # Two providers, same ETH->token_out price, same uniform gas price -> only gas units differ.
+    cheap = enrich_net_output(make_quote("fynd", "1000", gas=100, token_out_per_wei=0.1), gas_price_wei=10)
+    pricey = enrich_net_output(make_quote("okx", "1000", gas=200, token_out_per_wei=0.1), gas_price_wei=10)
+    assert cheap.gas_cost_in_token_out == "100"  # 100*10*0.1
+    assert pricey.gas_cost_in_token_out == "200"  # 200*10*0.1
+    assert rank([pricey, cheap])[0].provider == "fynd"
 
 
 def test_ranking_prefers_higher_net_not_gross():

@@ -27,10 +27,18 @@ class NormalizedQuote(BaseModel):
     amount_out: str = Field(..., description="Gross output amount, in token_out smallest units")
     gas_estimate: int = Field(..., description="Estimated gas units for the swap")
     gas_cost_in_token_out: str = Field(
-        "0", description="Estimated gas cost converted into token_out smallest units"
+        "0", description="Gas cost in token_out smallest units (computed by the solver)"
     )
     net_output: str = Field(
         "0", description="amount_out - gas_cost_in_token_out (the ranking key)"
+    )
+    token_out_per_wei: float | None = Field(
+        None,
+        description=(
+            "ETH->token_out price: token_out smallest units per 1 wei of ETH. Gas-price-independent, "
+            "supplied by the adapter. The solver multiplies it by a single uniform gas price so gas "
+            "cost is comparable across providers. None means the adapter could not price it."
+        ),
     )
     target_contract: str = Field(..., description="Contract the swap calldata is executed against")
     call_data: str = Field(..., description="Pre-built calldata for the swap")

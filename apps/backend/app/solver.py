@@ -18,15 +18,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 
 from app.models import NormalizedQuote, QuoteRequest
+from app.pricing import gas_cost_in_token_out
 from app.providers.base import Provider
 
 logger = logging.getLogger(__name__)
-
-# Given a quote, return its gas cost expressed in token_out smallest units.
-GasCostFn = Callable[[NormalizedQuote], int]
 
 
 async def _quote_with_timeout(
@@ -53,25 +50,31 @@ async def race_quotes(
     return [q for q in results if q is not None]
 
 
-def enrich_net_output(quote: NormalizedQuote, gas_cost_fn: GasCostFn | None = None) -> NormalizedQuote:
-    """Populate ``gas_cost_in_token_out`` and ``net_output`` on a quote.
+def enrich_net_output(
+    quote: NormalizedQuote,
+    gas_price_wei: int = 0,
+    fallback_token_out_per_wei: float | None = None,
+) -> NormalizedQuote:
+    """Populate ``gas_cost_in_token_out`` and ``net_output`` using one uniform gas price.
 
-    A provider-supplied non-zero ``gas_cost_in_token_out`` is treated as authoritative; otherwise
-    ``gas_cost_fn`` (if given) computes it. Net output is clamped at 0 so a gas cost exceeding the
-    output can never rank above a genuinely positive route via integer wraparound.
+    The ETH->token_out price is the adapter's own ``token_out_per_wei`` when present, else the
+    ``fallback_token_out_per_wei`` (our on-chain Uniswap quote) — so providers that don't return
+    token prices (0x, Binance) still get gas-normalized. Gas cost is
+    ``gas_units x gas_price_wei x price``, the same ``gas_price_wei`` for every provider, so only
+    their differing gas *units* and outputs move the ranking. If no price is available, any
+    ``gas_cost_in_token_out`` the adapter supplied is used, else 0. Net output is clamped at 0 so a
+    gas cost exceeding the output can never wrap around and out-rank a genuinely positive route.
     """
-    supplied = int(quote.gas_cost_in_token_out or "0")
-    if supplied > 0:
-        gas_cost = supplied
-    elif gas_cost_fn is not None:
-        gas_cost = gas_cost_fn(quote)
+    price = quote.token_out_per_wei if quote.token_out_per_wei is not None else fallback_token_out_per_wei
+    if price is not None:
+        gas_cost = gas_cost_in_token_out(quote.gas_estimate, gas_price_wei, price)
     else:
-        gas_cost = 0
+        gas_cost = int(quote.gas_cost_in_token_out or "0")
 
     net = int(quote.amount_out) - gas_cost
     return quote.model_copy(
         update={
-            "gas_cost_in_token_out": str(gas_cost),
+            "gas_cost_in_token_out": str(max(gas_cost, 0)),
             "net_output": str(max(net, 0)),
         }
     )
@@ -86,9 +89,10 @@ async def solve(
     providers: list[Provider],
     req: QuoteRequest,
     timeout_s: float,
-    gas_cost_fn: GasCostFn | None = None,
+    gas_price_wei: int = 0,
+    fallback_token_out_per_wei: float | None = None,
 ) -> list[NormalizedQuote]:
-    """Full pipeline: race -> enrich net output -> rank. Best quote is ``result[0]``."""
+    """Full pipeline: race -> enrich net output (uniform gas price) -> rank. Best is ``result[0]``."""
     raw = await race_quotes(providers, req, timeout_s)
-    enriched = [enrich_net_output(q, gas_cost_fn) for q in raw]
+    enriched = [enrich_net_output(q, gas_price_wei, fallback_token_out_per_wei) for q in raw]
     return rank(enriched)
