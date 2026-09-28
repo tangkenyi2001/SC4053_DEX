@@ -18,12 +18,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 
 from app.models import NormalizedQuote, QuoteRequest
 from app.pricing import gas_cost_in_token_out
 from app.providers.base import Provider
 
 logger = logging.getLogger(__name__)
+
+#: An async predicate that says whether a route will actually settle on-chain: True (settles),
+#: False (reverts), or None (could not be checked — treat as usable).
+RouteVerifier = Callable[[NormalizedQuote], Awaitable[bool | None]]
 
 
 async def _quote_with_timeout(
@@ -96,3 +101,39 @@ async def solve(
     raw = await race_quotes(providers, req, timeout_s)
     enriched = [enrich_net_output(q, gas_price_wei, fallback_token_out_per_wei) for q in raw]
     return rank(enriched)
+
+
+async def select_executable(
+    ranked: list[NormalizedQuote],
+    floor: int,
+    verify: RouteVerifier | None,
+) -> NormalizedQuote:
+    """Pick the winning route: the best-net one that actually settles and still clears the floor.
+
+    ``ranked`` is best-net-first (from :func:`rank`). ``floor`` is the user's absolute minimum output
+    (``best_gross * (1 - slippage)``); a fallback route is only acceptable if its gross output still
+    meets it. ``verify`` simulates a route on-chain: ``False`` means it reverts (skip it), while
+    ``True`` or ``None`` (unverifiable) mean use it.
+
+    With ``verify=None`` (simulation disabled) this returns the top-ranked route — today's behavior.
+    If no route both verifies and clears the floor, it falls back to the top-ranked route rather than
+    failing the quote (best effort; the on-chain ``minOut`` still protects the user).
+    """
+    if verify is None:
+        return ranked[0]
+
+    for q in ranked:
+        if int(q.amount_out) < floor:
+            continue  # below what the user agreed to accept
+        try:
+            ok = await verify(q)
+        except Exception:  # noqa: BLE001 - a verifier failure must not fail the whole quote
+            logger.exception("route %s: verifier raised; treating as unverified", q.provider)
+            ok = None
+        if ok is False:
+            logger.info("route %s failed pre-flight simulation; trying next best", q.provider)
+            continue
+        return q
+
+    logger.warning("no route passed pre-flight simulation; using top-ranked route as-is")
+    return ranked[0]

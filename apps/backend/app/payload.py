@@ -28,9 +28,17 @@ def build_response(
     candidates: list[NormalizedQuote],
     req: QuoteRequest,
     now: int | None = None,
+    minimum_output_override: int | None = None,
 ) -> QuoteResponse:
     expected_output = int(winner.amount_out)
-    minimum_output = apply_slippage(expected_output, req.slippage_bps)
+    # When the backend falls back to a lower-ranked route, the enforced minimum stays anchored to the
+    # user's original floor (best route * (1 - slippage)) rather than the fallback's own output — the
+    # user never receives less than what they agreed to. Defaults to the winner's slippage otherwise.
+    minimum_output = (
+        minimum_output_override
+        if minimum_output_override is not None
+        else apply_slippage(expected_output, req.slippage_bps)
+    )
     deadline = (now if now is not None else int(time.time())) + req.deadline_seconds
 
     return QuoteResponse(

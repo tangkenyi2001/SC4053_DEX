@@ -43,6 +43,12 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
   `_QUOTER_V2`/`_WETH` maps for chains beyond mainnet; add a fallback source if a pair has no V3 pool.
 - [ ] Confirm net-output conversion for stablecoin vs volatile output tokens
 - [ ] Tune `PROVIDER_TIMEOUT_MS`; add per-provider metrics/logging
+- [x] **Off-chain execution fallback** (`SIMULATE_ROUTES`): `app/simulation.py` +
+  `solver.select_executable` pre-flight-simulate ranked routes and return the best that actually
+  settles, so a reverting top provider falls back to the next-best route without on-chain routing.
+  See Problems & Vulnerability Log row 2.
+- [ ] Extend pre-flight simulation to **ERC-20 input** (token balance + allowance storage overrides,
+  keccak slot math). Native-ETH input is fully simulated today; ERC-20 routes are used as-is.
 
 ### M2 — Router contract & tests
 - [x] `AggregatorRouter.sol` (allowlist, reentrancy, minOut, deadline, dust refund, fee)
@@ -63,9 +69,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
   fynd's `route.swaps` in `providers/fynd.py` (external providers stay route-less)
 
 ### M4 — Integration & validation
-- [ ] End-to-end on a fork/testnet: quote → execute → settle
+- [x] End-to-end on a fork/testnet: quote → execute → settle (Tenderly Virtual TestNet, chain 1;
+  `scripts/e2e_swap.sh` — 1 ETH → USDC via the winning provider through `AggregatorRouter`).
 - [ ] Load/latency check of the parallel race (target quote latency)
-- [ ] Testnet transaction hashes captured as evidence
+- [x] Testnet transaction hashes captured as evidence (see Problems & Vulnerability Log row 2).
 
 ### M5 — AI Audit Report
 - [ ] §1 Initial Specification & System Scope
@@ -87,10 +94,8 @@ raw material for audit-report §5.
 | # | Issue | Why AI made the mistake | Why it's problematic | How we fixed it | Evidence fix works |
 |---|-------|-------------------------|----------------------|-----------------|--------------------|
 | 1 | _e.g. arbitrary `call` target could drain user approvals_ | _example only — replace_ | _drainable funds via `transferFrom` on token target_ | _added owner `approvedTargets` allowlist for target + allowanceTarget_ | _`test_RevertWhen_TargetNotApproved` passes_ |
-| 2 | Quote card showed raw gas **units** ("209,454") as "Est. gas" and never displayed `gas_cost_in_token_out` | AI mapped the visible `gas_estimate` field to a "gas" stat without reasoning that gas *units* ≠ gas *cost* | Misleads users on true cost and hides the exact quantity that defines net-output ranking — the project's core ranking rule (`net = amount_out − gas_cost_in_token_out`) | Display `gas_cost_in_token_out` formatted in `token_out` as "Network cost"; keep raw gas units in a tooltip (`ProviderPanel.tsx`) | Panel "Network cost" reconciles: `net_output = expected_output − network cost` for the mock quote |
-| 3 | "Racing providers…" loading text flickered over an already-displayed quote every 10s | Loading state was gated on react-query `isFetching`, which is also `true` during background refetches | Distracting flicker that looks broken and periodically hides the live quote | Gate the first-load spinner on `isLoading`; show a subtle "updating" indicator for background refetches (`App.tsx`) | Quote stays stable across the 10s poll; only a small spinner shows during refetch |
-| 4 | `executeSwap` could send a transaction to an `undefined` router when `VITE_AGGREGATOR_ROUTER_ADDRESS` is unset | Env var read at module load with no validation or guard | Silent misfire / wasted gas / confusing failure with no user feedback | Validate with viem `isAddress`; expose `isRouterConfigured`; disable the swap button with a "Router not configured" reason (`useExecuteSwap.ts`, `SwapButton.tsx`) | Button disabled and labeled when unset; `execute()` throws a clear error before any RPC call |
-| 5 | Candidates list used `key={c.provider}`, risking duplicate React keys | AI assumed provider names are unique within a response | React reconciliation bugs / mis-render if a provider ever returns more than one candidate | Use a composite `key={`${provider}-${index}`}` (`ProviderPanel.tsx`) | No React key warnings; candidates render correctly |
+| 2 | No execution-time fallback: `/quote` returned only the top-ranked route's calldata; if it reverted on-chain, the whole swap failed even though lower-ranked candidates would have settled. | Spec framed the solver as "race → rank → return winner"; AI implemented ranking correctness but treated a returned quote as guaranteed-executable, never validating the winner against live chain state. | A single flaky/incompatible top provider fails the user's swap (user pays gas for a revert) despite valid alternatives — poor reliability for a "best route" aggregator. Observed live: OKX ranked #1 but reverted with `AUTH_BadAuthSig`. | Off-chain pre-flight simulation (`app/simulation.py`, `solver.select_executable`): with `SIMULATE_ROUTES=true`, backend `eth_call`-simulates each ranked route best-first and returns the best that actually settles **and** still clears the user's slippage floor; falls back to next-best with **no on-chain routing**. Enforced `minimum_output` stays anchored to the original best-quote floor (`payload.build_response`). | 45 backend tests pass incl. `test_select_executable_*`, `test_simulation.py`. Live fork (chain 9991): Binance/OKX (net-best) revert → backend auto-selects 0x → `executeSwap` success, tx `0x149f4372575235115b14721a1a634e01907b8910000b4a16c7cb38c673d1003d`. Happy path (chain 1): OKX passes sim & wins, tx `0xb9e65c6100c1d4f7689a6c4ef95f40b3f7c0de20ed38741237d4e258c0f8010e`. |
+| 3 | `FYND_URL` in `.env` silently ignored: `config.py` field `fynd_base_url` only read `FYND_BASE_URL`, so the self-hosted Fynd URL fell back to the hosted default with no error. | Env-name drift — the setting was renamed to `FYND_BASE_URL` in code and `.env.example` but the working `.env` kept `FYND_URL`; no alias, and `extra="ignore"` makes pydantic silently drop unknown env vars. | Silent misconfiguration: operator believes Fynd points at `localhost:3000` but it queries the hosted API (or fails). Config that "looks set" but isn't. | Added `AliasChoices("FYND_BASE_URL", "FYND_URL")` to `fynd_base_url`, mirroring the existing `FYND_API_KEY`/`TYCHO_API_KEY` alias, so both env names bind. | Backend tests pass; `FYND_URL` now populates `settings.fynd_base_url`. |
 
 > Row 1 is a worked example showing the expected level of detail — replace or extend it with the
 > issues your team actually finds. Candidate areas to probe: reentrancy, access control, slippage

@@ -44,7 +44,11 @@ class Settings(BaseSettings):
 
     # Internal router (fynd). Hosted API by default; point fynd_base_url at http://localhost:3000
     # (and clear fynd_api_key) to use a self-hosted `fynd serve` instance instead.
-    fynd_base_url: str = "https://fynd-api.propellerheads.xyz"
+    # Accept FYND_URL as an alias for FYND_BASE_URL (older .env files use the shorter name).
+    fynd_base_url: str = Field(
+        default="https://fynd-api.propellerheads.xyz",
+        validation_alias=AliasChoices("FYND_BASE_URL", "FYND_URL"),
+    )
     # The Fynd key doubles as the Tycho key; accept either env name.
     fynd_api_key: str = Field(
         default="", validation_alias=AliasChoices("FYND_API_KEY", "TYCHO_API_KEY")
@@ -81,6 +85,12 @@ class Settings(BaseSettings):
     # Race tuning
     provider_timeout_ms: int = 1500
     allowed_origins: str = "http://localhost:5173"
+
+    # Pre-flight route simulation (off-chain fallback). When enabled AND a router address is set,
+    # the backend simulates each ranked route (best net first) via eth_call on rpc_url and returns
+    # the best one that actually settles and still clears the user's slippage floor — so a reverting
+    # top provider falls back to the next-best route without any on-chain routing or wasted gas.
+    simulate_routes: bool = False
 
     @property
     def provider_timeout_s(self) -> float:

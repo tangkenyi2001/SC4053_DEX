@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.solver import enrich_net_output, rank, solve
+from app.solver import enrich_net_output, rank, select_executable, solve
 from tests.conftest import SAMPLE_REQUEST, FakeProvider, make_quote
 
 
@@ -66,3 +66,50 @@ async def test_solve_end_to_end_picks_best_net():
     ranked = await solve(providers, SAMPLE_REQUEST, timeout_s=1.0)
     assert ranked[0].provider == "fynd"
     assert ranked[0].net_output == "980"
+
+
+# --- select_executable: off-chain fallback ---------------------------------
+
+
+def _verifier(results: dict[str, bool | None]):
+    """Build an async verifier returning a preset result per provider name."""
+
+    async def verify(q):
+        return results[q.provider]
+
+    return verify
+
+
+async def test_select_executable_no_verifier_returns_top():
+    ranked = [make_quote("okx", "1010"), make_quote("fynd", "1000")]
+    assert (await select_executable(ranked, floor=0, verify=None)).provider == "okx"
+
+
+async def test_select_executable_falls_back_when_top_reverts():
+    # okx is best net but reverts in simulation -> fall back to the next route that settles.
+    ranked = [make_quote("okx", "1010"), make_quote("fynd", "1000")]
+    verify = _verifier({"okx": False, "fynd": True})
+    assert (await select_executable(ranked, floor=990, verify=verify)).provider == "fynd"
+
+
+async def test_select_executable_skips_fallback_below_floor():
+    # okx reverts; the only settling route (fynd) is below the user's floor -> not eligible.
+    ranked = [make_quote("okx", "1010"), make_quote("fynd", "900")]
+    verify = _verifier({"okx": False, "fynd": True})
+    # nothing both settles and clears the floor -> best-effort top-ranked route.
+    assert (await select_executable(ranked, floor=950, verify=verify)).provider == "okx"
+
+
+async def test_select_executable_uses_unverified_route():
+    # None means "couldn't simulate" (e.g. ERC-20 input) -> treated as usable, not rejected.
+    ranked = [make_quote("okx", "1010"), make_quote("fynd", "1000")]
+    verify = _verifier({"okx": None})
+    assert (await select_executable(ranked, floor=990, verify=verify)).provider == "okx"
+
+
+async def test_select_executable_verifier_exception_treated_as_usable():
+    async def verify(q):
+        raise RuntimeError("rpc down")
+
+    ranked = [make_quote("okx", "1010"), make_quote("fynd", "1000")]
+    assert (await select_executable(ranked, floor=990, verify=verify)).provider == "okx"
