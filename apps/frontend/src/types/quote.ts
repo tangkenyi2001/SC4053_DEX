@@ -40,6 +40,9 @@ export interface NormalizedQuote {
   gas_estimate: number;
   gas_cost_in_token_out: string;
   net_output: string;
+  // ETH->token_out price (token_out units per wei), used by the solver to normalize gas
+  // across providers. Informational for the frontend; null when the adapter couldn't price it.
+  token_out_per_wei?: number | null;
   target_contract: string;
   call_data: string;
   value: string;

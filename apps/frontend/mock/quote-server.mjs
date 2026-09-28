@@ -62,7 +62,7 @@ const SCENARIOS = {
 };
 
 const SCENARIO = process.env.MOCK_ROUTE && SCENARIOS[process.env.MOCK_ROUTE] ? process.env.MOCK_ROUTE : "detour";
-const WINNERS = ["fynd", "okx", "1inch"];
+const WINNERS = ["fynd", "okx", "zerox", "binance", "lifi"];
 const WINNER = WINNERS.includes(process.env.MOCK_WINNER) ? process.env.MOCK_WINNER : "fynd";
 
 function mockRoute(tokenIn, tokenOut) {
@@ -102,10 +102,10 @@ function buildResponse(req) {
   const slippageBps = BigInt(req.slippage_bps ?? 50);
   const deadlineSeconds = Number(req.deadline_seconds ?? 600);
 
-  // Three racers with slightly different net output. MOCK_WINNER picks who wins
-  // (default fynd); fynd always carries the route regardless of who wins, so we
-  // can exercise Framing A (best price via okx/1inch, graph still shows fynd).
-  const factors = { fynd: 9990, okx: 9990, "1inch": 9985 };
+  // The real backend roster. MOCK_WINNER picks who wins (default fynd); fynd always
+  // carries the route regardless of who wins, so we can exercise Framing A (best price
+  // via another provider, graph still shows fynd's route).
+  const factors = { fynd: 9990, okx: 9992, zerox: 9988, binance: 9985, lifi: 9990 };
   factors[WINNER] = 10015; // ensure the chosen provider ranks first on net output
 
   const fynd = candidate("fynd", amountIn, factors.fynd);
@@ -113,7 +113,9 @@ function buildResponse(req) {
   const candidates = [
     fynd,
     candidate("okx", amountIn, factors.okx),
-    candidate("1inch", amountIn, factors["1inch"]),
+    candidate("zerox", amountIn, factors.zerox),
+    candidate("binance", amountIn, factors.binance),
+    candidate("lifi", amountIn, factors.lifi),
   ].sort((a, b) => (BigInt(a.net_output) < BigInt(b.net_output) ? 1 : -1));
 
   const winner = candidates[0];

@@ -59,6 +59,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [x] Tx status tracking (pending/confirmed/failed) via `useWaitForTransactionReceipt` (`SwapButton.tsx`)
 - [x] Handle backend `502 no quote` and revert reasons in the UI (`lib/errors.ts`)
 - [x] Rebuild UI on Tailwind + shadcn/ui; add Tycho/fynd route graph (Framing A)
+- [x] Wire the route graph to the backend: add optional `route` to `NormalizedQuote` and project
+  fynd's `route.swaps` in `providers/fynd.py` (external providers stay route-less)
 
 ### M4 — Integration & validation
 - [ ] End-to-end on a fork/testnet: quote → execute → settle
