@@ -19,10 +19,28 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [ ] CI: run backend pytest + `forge test` + frontend vitest on push
 
 ### M1 — Backend race & ranking engine
-- [ ] Implement real OKX request signing (HMAC headers) in `providers/okx.py`
-- [ ] Implement 1inch auth + response mapping in `providers/oneinch.py`
-- [ ] Wire `fynd` adapter to a running fynd instance; confirm request/response shape
-- [ ] Real gas oracle in `pricing.py` (eth_gasPrice / feeHistory) + token_out price feed
+- [x] OKX V6 adapter: HMAC signing + `/swap` + approve-spender (`providers/okx.py`)
+- [x] Removed 1inch provider (dropped from the roster per decision).
+- [x] 0x Swap API v2 adapter (`providers/zerox.py`) — live-verified (worked keyless; add
+  `ZEROX_API_KEY` for rate limits). No token prices -> not gas-normalized (needs ETH/USD feed).
+- [x] Binance Web3 adapter (`providers/binance.py`) — live-verified with a real key.
+  `/api/v1/dex/aggregator/quote-and-swap`, X-OC HMAC signing, base `https://web3.binance.com/build`,
+  vendor defaults to LiquidMesh. Not gas-normalized yet (no token prices -> needs ETH/USD feed);
+  approval spender set to `tx.to` (confirm vs `/approve-transaction` if on-chain execution needs it).
+- [x] LI.FI adapter (`providers/lifi.py`) — live-verified; supplies token_out_per_wei + price impact,
+  parses hex value/gasLimit. Keyless works; `LIFI_API_KEY` raises rate limits.
+- [x] Wire `fynd` adapter to the hosted Fynd API (`/v1/{chain}/quote`, `encoding_options.slippage`)
+- [ ] Decide Fynd `sender` for execution through AggregatorRouter (set `AGGREGATOR_ROUTER_ADDRESS`)
+- [x] **Gas normalization (ranking correctness).** Shared gas oracle in `pricing.py`: one uniform
+  gas price from `RPC_URL` (keyless public fallback), applied to every provider's gas *units*.
+  Each adapter supplies `token_out_per_wei` (OKX from its USD unit prices; Fynd backed out from
+  `amount_out_net_gas`). Solver computes `gas_units x gas_price x token_out_per_wei` uniformly.
+- [ ] OKX `estimateGasFee` is inconsistent/inflated (observed 216k vs 1.296M gas for the same
+  WETH->USDC swap) — decide whether to cap/sanity-check it or prefer a different gas figure.
+- [x] ETH->token_out price feed via our RPC (`pricing.fetch_token_out_per_wei`): on-chain Uniswap V3
+  QuoterV2 `eth_call` (WETH->token_out for 1e18 wei), cached ~30s. Fills gas normalization for
+  providers without token prices (0x, Binance) so all five rank on true net output. Extend
+  `_QUOTER_V2`/`_WETH` maps for chains beyond mainnet; add a fallback source if a pair has no V3 pool.
 - [ ] Confirm net-output conversion for stablecoin vs volatile output tokens
 - [ ] Tune `PROVIDER_TIMEOUT_MS`; add per-provider metrics/logging
 
@@ -82,3 +100,8 @@ raw material for audit-report §5.
 - [ ] Which chains do we support at launch, and which provider targets are approved on each?
 - [ ] Buy orders (exact-output) — fynd only supports sell orders today (`docs/fynd.md`); out of scope?
 - [ ] Where does `fynd` run for grading (local vs hosted), and is it in scope for the demo?
+- [ ] **Fynd execution path**: Fynd's router pulls input via `transfer_from(sender, …)`. Executing
+  *through* our `AggregatorRouter` requires the encoded `sender` to be the router's address and the
+  router to hold + approve the input; executing *directly* from the wallet requires `sender` = taker.
+  Pick one (config `AGGREGATOR_ROUTER_ADDRESS` selects it in `providers/fynd.py`). OKX/1inch have the
+  same custody question. Fork-test whichever path we choose before demo.

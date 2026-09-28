@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 import httpx
@@ -11,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.models import QuoteRequest, QuoteResponse
 from app.payload import build_response
+from app.pricing import fetch_gas_price_wei, fetch_token_out_per_wei
 from app.providers import build_providers
 from app.solver import solve
 
@@ -43,7 +45,17 @@ async def healthz() -> dict[str, str]:
 
 @app.post("/quote", response_model=QuoteResponse)
 async def quote(req: QuoteRequest) -> QuoteResponse:
-    ranked = await solve(app.state.providers, req, settings.provider_timeout_s)
+    # One uniform gas price + one on-chain ETH->token_out price for the whole race, fetched
+    # concurrently. The price fills gas normalization for providers that don't return token prices.
+    gas_price_wei, fallback_price = await asyncio.gather(
+        fetch_gas_price_wei(app.state.http, settings.gas_price_rpc_urls),
+        fetch_token_out_per_wei(
+            app.state.http, settings.gas_price_rpc_urls, settings.chain_id, req.token_out
+        ),
+    )
+    ranked = await solve(
+        app.state.providers, req, settings.provider_timeout_s, gas_price_wei, fallback_price
+    )
     if not ranked:
         raise HTTPException(status_code=502, detail="No provider returned a quote in time")
     return build_response(winner=ranked[0], candidates=ranked, req=req)

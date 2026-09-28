@@ -3,7 +3,7 @@
 A **Meta-DEX Aggregator** dApp for SC4053 Blockchain Technology (AY2026-2027 S1).
 
 An off-chain backend races an internal Tycho-based router (`fynd`) against external aggregator
-APIs (OKX / 1inch / Uniswap) **in parallel**, ranks the quotes by **net output**
+APIs (OKX / 0x / Binance / LI.FI) **in parallel**, ranks the quotes by **net output**
 (`amount_out − gas cost, denominated in the output token`), and returns the winning route. The
 frontend then executes the swap through **our own on-chain router** (`AggregatorRouter`), which
 forwards the winning provider's calldata under slippage, deadline, reentrancy, and access-control
@@ -19,7 +19,9 @@ User ─▶ Frontend ─▶ Backend /quote
                         │  race all providers in parallel (bounded by timeout)
                         ├─▶ fynd (internal, Tycho)
                         ├─▶ OKX API
-                        └─▶ 1inch API
+                        ├─▶ 0x API
+                        ├─▶ Binance API
+                        └─▶ LI.FI API
                         │  rank by net_output = amount_out − gas_cost_in_token_out
                         ▼
                     winning payload {target, calldata, minOut, deadline}
@@ -60,9 +62,11 @@ npm install                   # installs frontend + root dev deps
 # backend (uv fetches Python 3.11, creates .venv, installs deps from uv.lock)
 cd apps/backend && uv sync && cd ../..
 
-# contracts
-cd packages/contracts && forge install && cd ../..
+# contracts (forge-std + openzeppelin-contracts are git submodules)
+git submodule update --init --recursive
 ```
+
+> Cloning fresh? Use `git clone --recursive`, or run the submodule command above after cloning.
 
 ## Run
 
@@ -151,9 +155,12 @@ Copy `.env.example` to `.env` and fill in. Highlights:
 | Variable | Used by | Purpose |
 | --- | --- | --- |
 | `RPC_URL` | backend, contracts | JSON-RPC endpoint (gas pricing, fork tests, deploy) |
-| `FYND_URL` | backend | Internal fynd router endpoint (runs on your hardware) |
+| `FYND_BASE_URL` | backend | Internal fynd/Tycho router base URL (hosted API, or `http://localhost:3000` self-hosted) |
+| `TYCHO_API_KEY` | backend | Fynd/Tycho API key (also accepted as `FYND_API_KEY`) |
 | `OKX_API_KEY` / `OKX_API_SECRET` / `OKX_API_PASSPHRASE` | backend | OKX DEX API auth |
-| `ONEINCH_API_KEY` | backend | 1inch API auth |
+| `ZEROX_API_KEY` | backend | 0x Swap API v2 auth |
+| `BINANCE_API_KEY` / `BINANCE_API_SECRET` / `BINANCE_VENDOR` | backend | Binance Web3 Wallet API auth (HMAC signing) |
+| `LIFI_API_KEY` / `LIFI_INTEGRATOR` | backend | LI.FI API (works keyless; key raises rate limits) |
 | `PROVIDER_TIMEOUT_MS` | backend | Per-provider race timeout |
 | `AGGREGATOR_ROUTER_ADDRESS` / `VITE_AGGREGATOR_ROUTER_ADDRESS` | frontend | Deployed router address |
 | `PRIVATE_KEY` | contracts | Deployer key for `script/Deploy.s.sol` (never commit a real key) |

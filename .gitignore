@@ -30,3 +30,6 @@ packages/contracts/lib/
 .idea/
 .vscode/
 *.log
+
+# Claude Code (share settings.json + commands; keep personal local settings out)
+.claude/settings.local.json

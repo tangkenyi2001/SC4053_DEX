@@ -1,8 +1,22 @@
-"""Internal router adapter: fynd (Tycho-based, runs on our own hardware).
+"""Internal router adapter: Fynd (Tycho-based).
 
-fynd exposes an HTTP quote endpoint and can optionally encode the swap for execution against its
-router. See docs/fynd.md. Endpoint shapes below are placeholders — confirm against your running
-fynd instance and adjust the request/response mapping.
+Talks to the hosted Fynd API by default (`https://fynd-api.propellerheads.xyz/v1/{chain}/quote`),
+authenticated with a raw `Authorization` header (no "Bearer " prefix). Point `FYND_BASE_URL` at a
+self-hosted `fynd serve` instance (path `/v1/quote`, no auth) to run it on your own hardware.
+
+Request shape (see docs.fynd.xyz):
+    {
+      "orders": [{"token_in", "token_out", "amount", "side": "sell", "sender"}],
+      "options": {"encoding_options": {"slippage": "0.005"}}   # required to get executable calldata
+    }
+
+`encoding_options.slippage` is what makes Fynd return a ready-to-submit `transaction`
+{to, value, data}. Fynd already reports `amount_out_net_gas` (output minus gas cost in the output
+token) — exactly our ranking key — so we derive `gas_cost_in_token_out` from it directly.
+
+NOTE on `sender`: Fynd's router pulls the input via `transfer_from(sender, ...)`. When the swap is
+executed *through our AggregatorRouter*, `sender` must be the router's address (set
+`AGGREGATOR_ROUTER_ADDRESS`); for direct wallet execution it is the taker. See docs/BACKLOG.md.
 """
 
 from __future__ import annotations
@@ -11,32 +25,77 @@ from app.models import NormalizedQuote, QuoteRequest
 
 from .base import Provider
 
+# Placeholder used only for quote comparison when no taker/router address is available. Calldata
+# encoded against this address must not be executed.
+_NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
+
 
 class FyndProvider(Provider):
     name = "fynd"
 
+    @property
+    def _is_hosted(self) -> bool:
+        return "propellerheads" in self.settings.fynd_base_url or bool(self.settings.fynd_api_key)
+
+    def _quote_url(self) -> str:
+        base = self.settings.fynd_base_url.rstrip("/")
+        # Hosted gateway inserts a /{chain} segment and requires auth; self-host does not.
+        return f"{base}/v1/{self.settings.fynd_chain}/quote" if self._is_hosted else f"{base}/v1/quote"
+
+    def _headers(self) -> dict[str, str]:
+        key = self.settings.fynd_api_key
+        return {"Authorization": key} if key else {}
+
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
+        sender = self.settings.aggregator_router_address or req.taker or _NULL_ADDRESS
+        slippage = f"{req.slippage_bps / 10_000}"
+
         resp = await self.client.post(
-            f"{self.settings.fynd_url}/quote",
+            self._quote_url(),
+            headers=self._headers(),
             json={
-                "sell_token": req.token_in,
-                "buy_token": req.token_out,
-                "sell_amount": req.amount_in,
-                "slippage_bps": req.slippage_bps,
-                "taker": req.taker,
+                "orders": [
+                    {
+                        "token_in": req.token_in,
+                        "token_out": req.token_out,
+                        "amount": req.amount_in,
+                        "side": "sell",
+                        "sender": sender,
+                    }
+                ],
+                "options": {"encoding_options": {"slippage": slippage}},
             },
         )
         resp.raise_for_status()
-        data = resp.json()
+        order = resp.json()["orders"][0]
+
+        if order.get("status") != "success":
+            raise ValueError(f"fynd returned status={order.get('status')}")
+        tx = order.get("transaction")
+        if not tx:
+            raise ValueError("fynd returned no transaction (encoding failed)")
+
+        amount_out = int(order["amount_out"])
+        net_gas = int(order["amount_out_net_gas"])
+        gas_units = int(order["gas_estimate"])
+        fynd_gas_price = int(order.get("gas_price") or 0)
+        # Fynd nets gas out for us; back out its ETH->token_out price so the solver can re-apply a
+        # uniform gas price. Using Fynd's OWN gas_price here keeps this price gas-price-independent.
+        gas_cost = max(amount_out - net_gas, 0)
+        token_out_per_wei = (
+            gas_cost / (gas_units * fynd_gas_price) if gas_units and fynd_gas_price else None
+        )
 
         return NormalizedQuote(
             provider=self.name,
-            amount_out=str(data["buy_amount"]),
-            gas_estimate=int(data.get("gas_estimate", 0)),
-            gas_cost_in_token_out=str(data.get("gas_cost_in_buy_token", "0")),
-            target_contract=data["router"],
-            call_data=data["call_data"],
-            value=str(data.get("value", "0")),
-            allowance_target=data.get("allowance_target", data["router"]),
-            price_impact_bps=data.get("price_impact_bps"),
+            amount_out=str(amount_out),
+            gas_estimate=gas_units,
+            gas_cost_in_token_out=str(gas_cost),  # fallback if the solver has no gas price
+            token_out_per_wei=token_out_per_wei,
+            target_contract=tx["to"],
+            call_data=tx["data"],
+            value=str(tx.get("value", "0")),
+            # Default transfer_type is transfer_from, so the spender to approve is the router itself.
+            allowance_target=tx["to"],
+            price_impact_bps=order.get("price_impact_bps"),
         )

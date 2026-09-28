@@ -17,12 +17,19 @@ SAMPLE_REQUEST = QuoteRequest(
 )
 
 
-def make_quote(provider: str, amount_out: str, gas_cost: str = "0", gas: int = 150_000) -> NormalizedQuote:
+def make_quote(
+    provider: str,
+    amount_out: str,
+    gas_cost: str = "0",
+    gas: int = 150_000,
+    token_out_per_wei: float | None = None,
+) -> NormalizedQuote:
     return NormalizedQuote(
         provider=provider,
         amount_out=amount_out,
         gas_estimate=gas,
         gas_cost_in_token_out=gas_cost,
+        token_out_per_wei=token_out_per_wei,
         target_contract=f"0x{provider}Router",
         call_data="0xdeadbeef",
         value="0",
