@@ -92,6 +92,66 @@ async def test_fynd_uses_router_address_as_sender_when_set():
     assert body["options"]["encoding_options"]["slippage"] == "0.01"  # 100 bps
 
 
+async def test_fynd_projects_route_swaps():
+    # A split route: 70% WETH->USDC direct, 30% WETH->DAI->USDC.
+    dai = "0x6B175474E89094C44Da98b954EedeAC495271d0F"
+    resp = {
+        "orders": [
+            {
+                **SAMPLE_RESPONSE["orders"][0],
+                "route": {
+                    "swaps": [
+                        {
+                            "component_id": "0xpool1",
+                            "protocol": "uniswap_v3",
+                            "token_in": WETH,
+                            "token_out": USDC,
+                            "split": 0.7,
+                        },
+                        {
+                            "component_id": "0xpool2",
+                            "protocol": "uniswap_v2",
+                            "token_in": WETH,
+                            "token_out": dai,
+                            "split": 0.3,
+                        },
+                        {
+                            "component_id": "0xpool3",
+                            "protocol": "curve",
+                            "token_in": dai,
+                            "token_out": USDC,
+                            "split": 0.3,
+                        },
+                    ]
+                },
+            }
+        ]
+    }
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", slippage_bps=50)
+    async with respx.mock:
+        respx.post(QUOTE_URL).mock(return_value=httpx.Response(200, json=resp))
+        async with httpx.AsyncClient() as client:
+            q = await FyndProvider(_settings(), client).get_quote(req)
+
+    assert q.route is not None
+    assert len(q.route.hops) == 3
+    h0 = q.route.hops[0]
+    assert h0.token_in == WETH and h0.token_out == USDC
+    assert h0.protocol == "uniswap_v3" and h0.pool == "0xpool1" and h0.split == 0.7
+    assert q.route.hops[1].split == 0.3 and q.route.hops[2].protocol == "curve"
+
+
+async def test_fynd_route_none_when_absent():
+    # No route key at all -> route stays None (external-provider-style), no crash.
+    resp = {"orders": [{k: v for k, v in SAMPLE_RESPONSE["orders"][0].items() if k != "route"}]}
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", slippage_bps=50)
+    async with respx.mock:
+        respx.post(QUOTE_URL).mock(return_value=httpx.Response(200, json=resp))
+        async with httpx.AsyncClient() as client:
+            q = await FyndProvider(_settings(), client).get_quote(req)
+    assert q.route is None
+
+
 async def test_fynd_raises_on_no_route():
     req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", slippage_bps=50)
     bad = {"orders": [{"status": "no_route_found", "transaction": None}]}

@@ -10,17 +10,45 @@ export interface QuoteRequest {
   taker?: string;
 }
 
+/**
+ * A single hop in a Tycho/fynd route. Projected from Tycho's `Solution.swaps`
+ * (see docs/tycho.md): component -> protocol/pool, token_in/out, split fraction.
+ *
+ * NOTE (frontend-proposed, not yet in the backend): the backend `NormalizedQuote`
+ * does not expose route data today. This shape is what we need the fynd adapter to
+ * add later. Only fynd/Tycho routes carry it; external providers (okx/1inch) return
+ * opaque calldata and leave `route` undefined. Kept optional so nothing breaks
+ * until the backend catches up. See docs/BACKLOG.md reconciliation list.
+ */
+export interface RouteHop {
+  token_in: string;
+  token_in_symbol?: string;
+  token_out: string;
+  token_out_symbol?: string;
+  protocol: string; // e.g. "uniswap_v3", "curve"
+  pool?: string; // pool / component address
+  split: number; // fraction of the input routed through this hop, 0..1
+}
+
+export interface RouteInfo {
+  hops: RouteHop[];
+}
+
 export interface NormalizedQuote {
   provider: string;
   amount_out: string;
   gas_estimate: number;
   gas_cost_in_token_out: string;
   net_output: string;
+  // ETH->token_out price (token_out units per wei), used by the solver to normalize gas
+  // across providers. Informational for the frontend; null when the adapter couldn't price it.
+  token_out_per_wei?: number | null;
   target_contract: string;
   call_data: string;
   value: string;
   allowance_target: string;
   price_impact_bps: number | null;
+  route?: RouteInfo; // present only for fynd/Tycho quotes
 }
 
 export interface QuoteResponse {

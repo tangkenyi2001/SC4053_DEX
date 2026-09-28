@@ -21,13 +21,54 @@ executed *through our AggregatorRouter*, `sender` must be the router's address (
 
 from __future__ import annotations
 
-from app.models import NormalizedQuote, QuoteRequest
+from typing import Any
+
+from app.models import NormalizedQuote, QuoteRequest, RouteHop, RouteInfo
 
 from .base import Provider
 
 # Placeholder used only for quote comparison when no taker/router address is available. Calldata
 # encoded against this address must not be executed.
 _NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
+
+
+def _project_route(order: dict[str, Any]) -> RouteInfo | None:
+    """Project fynd's ``route.swaps`` into the shared RouteInfo shape for the frontend.
+
+    Fynd (Tycho) returns ``route: {swaps: [{component_id, protocol, token_in, token_out,
+    amount_in, amount_out, gas_estimate, split}, ...]}``. We keep the routing-relevant fields;
+    amounts are already available via the top-level quote. Defensive: any missing/odd shape
+    yields None so a route mishap never breaks the quote.
+    """
+    route = order.get("route")
+    if not isinstance(route, dict):
+        return None
+    swaps = route.get("swaps")
+    if not isinstance(swaps, list) or not swaps:
+        return None
+    hops: list[RouteHop] = []
+    for s in swaps:
+        if not isinstance(s, dict):
+            continue
+        token_in = s.get("token_in")
+        token_out = s.get("token_out")
+        protocol = s.get("protocol")
+        if not token_in or not token_out or not protocol:
+            continue
+        try:
+            split = float(s.get("split", 1.0))
+        except (TypeError, ValueError):
+            split = 1.0
+        hops.append(
+            RouteHop(
+                token_in=token_in,
+                token_out=token_out,
+                protocol=protocol,
+                pool=s.get("component_id"),
+                split=split,
+            )
+        )
+    return RouteInfo(hops=hops) if hops else None
 
 
 class FyndProvider(Provider):
@@ -98,4 +139,5 @@ class FyndProvider(Provider):
             # Default transfer_type is transfer_from, so the spender to approve is the router itself.
             allowance_target=tx["to"],
             price_impact_bps=order.get("price_impact_bps"),
+            route=_project_route(order),
         )

@@ -20,6 +20,28 @@ class QuoteRequest(BaseModel):
     taker: str | None = Field(None, description="Wallet address that will execute the swap")
 
 
+class RouteHop(BaseModel):
+    """One swap in a Tycho/fynd route (projected from fynd's ``route.swaps``).
+
+    Only route-transparent providers (fynd/Tycho) populate this; external aggregators
+    return opaque calldata and omit it. Mirrors ``RouteHop`` in the frontend types.
+    """
+
+    token_in: str
+    token_out: str
+    token_in_symbol: str | None = None
+    token_out_symbol: str | None = None
+    protocol: str = Field(..., description="Protocol/pool family, e.g. 'uniswap_v3'")
+    pool: str | None = Field(None, description="Pool / component identifier")
+    split: float = Field(1.0, description="Fraction of the input routed through this hop, 0..1")
+
+
+class RouteInfo(BaseModel):
+    """A provider's full on-chain path, as an ordered list of hops."""
+
+    hops: list[RouteHop] = Field(default_factory=list)
+
+
 class NormalizedQuote(BaseModel):
     """A single provider's quote, normalized to a common shape for ranking."""
 
@@ -47,6 +69,13 @@ class NormalizedQuote(BaseModel):
         ..., description="Contract that must be approved to spend token_in"
     )
     price_impact_bps: int | None = Field(None, description="Price impact in basis points")
+    route: RouteInfo | None = Field(
+        None,
+        description=(
+            "On-chain routing path (hops across pools with split fractions). Populated only by "
+            "route-transparent providers (fynd/Tycho); None for opaque external aggregators."
+        ),
+    )
 
 
 class QuoteResponse(BaseModel):
