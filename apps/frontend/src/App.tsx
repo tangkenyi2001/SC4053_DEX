@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { parseUnits } from "viem";
 import { useAccount } from "wagmi";
-import { WalletConnect } from "./components/WalletConnect";
-import { TokenSelect, COMMON_TOKENS, type TokenInfo } from "./components/TokenSelect";
-import { AmountInput } from "./components/AmountInput";
-import { SlippageDeadline } from "./components/SlippageDeadline";
-import { QuoteCard } from "./components/QuoteCard";
-import { SwapButton } from "./components/SwapButton";
-import { useQuote } from "./hooks/useQuote";
-import type { QuoteRequest } from "./types/quote";
+import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { WalletConnect } from "@/components/WalletConnect";
+import { SwapForm } from "@/components/SwapForm";
+import { SwapButton } from "@/components/SwapButton";
+import { ProviderPanel } from "@/components/ProviderPanel";
+import { RoutePanel } from "@/components/RoutePanel";
+import { useQuote } from "@/hooks/useQuote";
+import { humanizeQuoteError } from "@/lib/errors";
+import { COMMON_TOKENS, type TokenInfo } from "@/lib/tokens";
+import type { QuoteRequest } from "@/types/quote";
 
 export default function App() {
   const { address } = useAccount();
@@ -36,39 +38,104 @@ export default function App() {
     };
   }, [amount, tokenIn, tokenOut, slippageBps, deadlineSeconds, address]);
 
-  const { data: quote, isFetching, error } = useQuote(request);
+  const { data: quote, isLoading, isFetching, error } = useQuote(request);
+
+  function flip() {
+    setTokenIn(tokenOut);
+    setTokenOut(tokenIn);
+  }
 
   return (
-    <main className="app">
-      <header>
-        <h1>Meta-DEX Aggregator</h1>
+    <div className="min-h-full">
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
+        <div className="flex items-center gap-2">
+          <div className="grid size-8 place-items-center rounded-lg bg-primary/15 text-primary">
+            <Sparkles className="size-4" />
+          </div>
+          <span className="font-semibold">Meta-DEX Aggregator</span>
+        </div>
         <WalletConnect />
       </header>
 
-      <section className="swap-box">
-        <TokenSelect label="You pay" value={tokenIn} onChange={setTokenIn} />
-        <AmountInput label={`Amount (${tokenIn.symbol})`} value={amount} onChange={setAmount} />
-        <TokenSelect label="You receive" value={tokenOut} onChange={setTokenOut} />
+      <main className="mx-auto max-w-5xl space-y-4 px-4 pb-16">
+        {/* Top row: swap form + best-execution card */}
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          {/* Left: swap form */}
+          <section className="flex flex-col">
+            <SwapForm
+              className="flex-1"
+              tokenIn={tokenIn}
+              tokenOut={tokenOut}
+              amount={amount}
+              expectedOutput={quote?.expected_output}
+              isQuoting={isLoading}
+              slippageBps={slippageBps}
+              deadlineSeconds={deadlineSeconds}
+              onAmountChange={setAmount}
+              onTokenInChange={setTokenIn}
+              onTokenOutChange={setTokenOut}
+              onFlip={flip}
+              onSlippageChange={setSlippageBps}
+              onDeadlineChange={setDeadlineSeconds}
+            />
+            <SwapButton request={request} quote={quote} tokenIn={tokenIn} />
+          </section>
 
-        <SlippageDeadline
-          slippageBps={slippageBps}
-          deadlineSeconds={deadlineSeconds}
-          onSlippageChange={setSlippageBps}
-          onDeadlineChange={setDeadlineSeconds}
-        />
+          {/* Right: best-execution card (winner only) */}
+          <section>
+            {error ? (
+              <PanelMessage tone="error">
+                <AlertCircle className="size-5" />
+                {humanizeQuoteError(error)}
+              </PanelMessage>
+            ) : quote ? (
+              <div className="relative">
+                {isFetching && (
+                  <span className="absolute right-4 top-4 z-10 flex items-center gap-1 text-xs text-muted-foreground">
+                    <Loader2 className="size-3 animate-spin" /> updating
+                  </span>
+                )}
+                <ProviderPanel
+                  quote={quote}
+                  tokenIn={tokenIn}
+                  tokenOut={tokenOut}
+                  amountIn={request?.amount_in ?? "0"}
+                />
+              </div>
+            ) : isLoading ? (
+              <PanelMessage>
+                <Loader2 className="size-5 animate-spin" />
+                Racing providers…
+              </PanelMessage>
+            ) : (
+              <PanelMessage>Enter an amount to see the best route.</PanelMessage>
+            )}
+          </section>
+        </div>
 
-        {isFetching && <p className="muted">Racing providers…</p>}
-        {error && <p className="err">{(error as Error).message}</p>}
-        {quote && (
-          <QuoteCard
-            quote={quote}
-            tokenOutSymbol={tokenOut.symbol}
-            tokenOutDecimals={tokenOut.decimals}
-          />
+        {/* Full-width: fynd/Tycho route (Framing A) */}
+        {quote && !error && (
+          <RoutePanel quote={quote} tokenIn={tokenIn} tokenOut={tokenOut} />
         )}
+      </main>
+    </div>
+  );
+}
 
-        <SwapButton request={request} quote={quote} />
-      </section>
-    </main>
+function PanelMessage({
+  children,
+  tone = "muted",
+}: {
+  children: React.ReactNode;
+  tone?: "muted" | "error";
+}) {
+  return (
+    <div
+      className={`flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-6 text-center text-sm ${
+        tone === "error" ? "text-destructive" : "text-muted-foreground"
+      }`}
+    >
+      {children}
+    </div>
   );
 }

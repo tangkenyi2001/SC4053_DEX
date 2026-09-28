@@ -55,9 +55,10 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 ### M3 — Frontend
 - [x] Swap UI, wallet connect, quote card, execute hook
 - [ ] ERC-20 allowance check + `approve` flow before `executeSwap`
-- [ ] Real token list / search (replace `COMMON_TOKENS`)
-- [ ] Tx status tracking (pending/confirmed/failed) via `useWaitForTransactionReceipt`
-- [ ] Handle backend `502 no quote` and revert reasons in the UI
+- [~] Real token list / search (search UI added; still backed by hardcoded `COMMON_TOKENS`)
+- [x] Tx status tracking (pending/confirmed/failed) via `useWaitForTransactionReceipt` (`SwapButton.tsx`)
+- [x] Handle backend `502 no quote` and revert reasons in the UI (`lib/errors.ts`)
+- [x] Rebuild UI on Tailwind + shadcn/ui; add Tycho/fynd route graph (Framing A)
 
 ### M4 — Integration & validation
 - [ ] End-to-end on a fork/testnet: quote → execute → settle
@@ -84,8 +85,10 @@ raw material for audit-report §5.
 | # | Issue | Why AI made the mistake | Why it's problematic | How we fixed it | Evidence fix works |
 |---|-------|-------------------------|----------------------|-----------------|--------------------|
 | 1 | _e.g. arbitrary `call` target could drain user approvals_ | _example only — replace_ | _drainable funds via `transferFrom` on token target_ | _added owner `approvedTargets` allowlist for target + allowanceTarget_ | _`test_RevertWhen_TargetNotApproved` passes_ |
-| 2 | | | | | |
-| 3 | | | | | |
+| 2 | Quote card showed raw gas **units** ("209,454") as "Est. gas" and never displayed `gas_cost_in_token_out` | AI mapped the visible `gas_estimate` field to a "gas" stat without reasoning that gas *units* ≠ gas *cost* | Misleads users on true cost and hides the exact quantity that defines net-output ranking — the project's core ranking rule (`net = amount_out − gas_cost_in_token_out`) | Display `gas_cost_in_token_out` formatted in `token_out` as "Network cost"; keep raw gas units in a tooltip (`ProviderPanel.tsx`) | Panel "Network cost" reconciles: `net_output = expected_output − network cost` for the mock quote |
+| 3 | "Racing providers…" loading text flickered over an already-displayed quote every 10s | Loading state was gated on react-query `isFetching`, which is also `true` during background refetches | Distracting flicker that looks broken and periodically hides the live quote | Gate the first-load spinner on `isLoading`; show a subtle "updating" indicator for background refetches (`App.tsx`) | Quote stays stable across the 10s poll; only a small spinner shows during refetch |
+| 4 | `executeSwap` could send a transaction to an `undefined` router when `VITE_AGGREGATOR_ROUTER_ADDRESS` is unset | Env var read at module load with no validation or guard | Silent misfire / wasted gas / confusing failure with no user feedback | Validate with viem `isAddress`; expose `isRouterConfigured`; disable the swap button with a "Router not configured" reason (`useExecuteSwap.ts`, `SwapButton.tsx`) | Button disabled and labeled when unset; `execute()` throws a clear error before any RPC call |
+| 5 | Candidates list used `key={c.provider}`, risking duplicate React keys | AI assumed provider names are unique within a response | React reconciliation bugs / mis-render if a provider ever returns more than one candidate | Use a composite `key={`${provider}-${index}`}` (`ProviderPanel.tsx`) | No React key warnings; candidates render correctly |
 
 > Row 1 is a worked example showing the expected level of detail — replace or extend it with the
 > issues your team actually finds. Candidate areas to probe: reentrancy, access control, slippage

@@ -1,8 +1,14 @@
 import { useWriteContract } from "wagmi";
-import { aggregatorRouterAbi } from "../abi/aggregatorRouter";
-import type { QuoteRequest, QuoteResponse } from "../types/quote";
+import { isAddress } from "viem";
+import { aggregatorRouterAbi } from "@/abi/aggregatorRouter";
+import type { QuoteRequest, QuoteResponse } from "@/types/quote";
 
-const ROUTER_ADDRESS = import.meta.env.VITE_AGGREGATOR_ROUTER_ADDRESS as `0x${string}`;
+const RAW_ROUTER = import.meta.env.VITE_AGGREGATOR_ROUTER_ADDRESS as string | undefined;
+
+/** The router address is only usable if it's a valid, non-zero address. */
+export const ROUTER_ADDRESS =
+  RAW_ROUTER && isAddress(RAW_ROUTER) ? (RAW_ROUTER as `0x${string}`) : undefined;
+export const isRouterConfigured = Boolean(ROUTER_ADDRESS);
 
 /**
  * Execute the winning swap through our AggregatorRouter. The router enforces `minimum_output`
@@ -12,6 +18,10 @@ export function useExecuteSwap() {
   const { writeContractAsync, ...rest } = useWriteContract();
 
   async function execute(req: QuoteRequest, quote: QuoteResponse) {
+    if (!ROUTER_ADDRESS) {
+      // Guard: without a deployed router we'd otherwise send a tx to `undefined`.
+      throw new Error("Router not configured (set VITE_AGGREGATOR_ROUTER_ADDRESS).");
+    }
     const w = quote.winner;
     return writeContractAsync({
       address: ROUTER_ADDRESS,
