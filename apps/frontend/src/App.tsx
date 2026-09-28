@@ -89,19 +89,13 @@ export default function App() {
                 {humanizeQuoteError(error)}
               </PanelMessage>
             ) : quote ? (
-              <div className="relative">
-                {isFetching && (
-                  <span className="absolute right-4 top-4 z-10 flex items-center gap-1 text-xs text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" /> updating
-                  </span>
-                )}
-                <ProviderPanel
-                  quote={quote}
-                  tokenIn={tokenIn}
-                  tokenOut={tokenOut}
-                  amountIn={request?.amount_in ?? "0"}
-                />
-              </div>
+              <ProviderPanel
+                quote={quote}
+                tokenIn={tokenIn}
+                tokenOut={tokenOut}
+                amountIn={request?.amount_in ?? "0"}
+                isUpdating={isFetching}
+              />
             ) : isLoading ? (
               <PanelMessage>
                 <Loader2 className="size-5 animate-spin" />

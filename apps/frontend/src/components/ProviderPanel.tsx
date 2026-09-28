@@ -1,5 +1,5 @@
 import { formatUnits } from "viem";
-import { Info, Trophy } from "lucide-react";
+import { Info, Loader2, Trophy } from "lucide-react";
 import type { QuoteResponse } from "@/types/quote";
 import type { TokenInfo } from "@/lib/tokens";
 import { formatAmount, formatBps } from "@/lib/format";
@@ -12,6 +12,7 @@ interface Props {
   tokenIn: TokenInfo;
   tokenOut: TokenInfo;
   amountIn: string; // integer string, smallest units
+  isUpdating?: boolean; // background refetch in progress
 }
 
 /** Display-only spot rate (never used for on-chain amounts). */
@@ -45,7 +46,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 /** The winning execution: provider, output, stats, and the ranked candidate list. */
-export function ProviderPanel({ quote, tokenIn, tokenOut, amountIn }: Props) {
+export function ProviderPanel({ quote, tokenIn, tokenOut, amountIn, isUpdating }: Props) {
   const w = quote.winner;
   const dec = tokenOut.decimals;
   const sym = tokenOut.symbol;
@@ -58,6 +59,7 @@ export function ProviderPanel({ quote, tokenIn, tokenOut, amountIn }: Props) {
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Trophy className="size-3.5 text-primary" />
             Best execution
+            {isUpdating && <Loader2 className="size-3 animate-spin" />}
           </div>
           <div className="mt-1">
             <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-sm font-semibold text-primary">

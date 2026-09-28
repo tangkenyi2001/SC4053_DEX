@@ -194,7 +194,9 @@ export function layoutRoute(
         from: prev.id,
         to: node.id,
         split: h.split,
-        showSplit: isFanOut && h.split < 0.999,
+        // Show the % only for a genuine parallel split (>1 lane) with a meaningful
+        // fraction. A single route reports split 0/1 (full amount) — no % to show.
+        showSplit: isFanOut && laneCount > 1 && h.split > 0 && h.split < 0.999,
         d: seg.d,
         labelX: (seg.runX1 + seg.runX2) / 2,
         labelY: ly,
