@@ -1,0 +1,26 @@
+{
+  "name": "sc4053-dex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Meta-DEX Aggregator: off-chain backend races internal (fynd) + external aggregator quotes, ranks by net output, executes via the team's on-chain router.",
+  "workspaces": [
+    "apps/frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n frontend,backend -c blue,green \"npm:dev:frontend\" \"npm:dev:backend\"",
+    "dev:frontend": "npm run dev -w apps/frontend",
+    "dev:backend": "cd apps/backend && uv run uvicorn app.main:app --reload --port 8000",
+    "build:frontend": "npm run build -w apps/frontend",
+    "test": "npm run test:frontend && npm run test:backend && npm run test:contracts",
+    "test:frontend": "npm run test -w apps/frontend",
+    "test:backend": "cd apps/backend && uv run pytest",
+    "test:contracts": "cd packages/contracts && forge test",
+    "lint:frontend": "npm run lint -w apps/frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
