@@ -26,7 +26,7 @@ export function WalletConnect() {
   return (
     <Button disabled={!injected || isPending} onClick={() => injected && connect({ connector: injected })}>
       <Wallet className="size-4" />
-      {isPending ? "Connecting…" : "Connect Wallet"}
+      {isPending ? `Check ${injected?.name ?? "your wallet"}…` : "Connect Wallet"}
     </Button>
   );
 }

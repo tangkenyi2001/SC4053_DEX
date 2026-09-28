@@ -17,7 +17,7 @@ interface Props {
 
 export function SwapButton({ request, quote, tokenIn }: Props) {
   const { isConnected } = useAccount();
-  const { connect, connectors } = useConnect();
+  const { connect, connectors, isPending: isConnecting } = useConnect();
   const chainId = useChainId();
   const { switchChain } = useSwitchChain();
   const { execute, isPending } = useExecuteSwap();
@@ -66,8 +66,14 @@ export function SwapButton({ request, quote, tokenIn }: Props) {
     label = "Router not configured";
     disabled = true;
   } else if (!isConnected) {
-    label = "Connect wallet";
-    action = () => connectors[0] && connect({ connector: connectors[0] });
+    if (isConnecting) {
+      // Wallet prompt is open — tell the user where to look instead of a static "Connect wallet".
+      label = `Check ${connectors[0]?.name ?? "your wallet"}…`;
+      disabled = true;
+    } else {
+      label = "Connect wallet";
+      action = () => connectors[0] && connect({ connector: connectors[0] });
+    }
   } else if (wrongNetwork) {
     label = "Switch to Ethereum";
     action = () => switchChain({ chainId: mainnet.id });
