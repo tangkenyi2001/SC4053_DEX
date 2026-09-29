@@ -22,7 +22,7 @@ USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 
 def setup_function():
     # Reset module-level caches so tests don't leak values into each other.
-    pricing._cache.update(ts=0.0, value=0)
+    pricing._cache.clear()
     pricing._price_cache.clear()
 
 
@@ -54,6 +54,23 @@ async def test_fetch_skips_rpc_error_and_falls_back():
             assert await fetch_gas_price_wei(c, [PRIMARY, FALLBACK]) == 10_000_000_000
 
 
+async def test_gas_price_cache_is_keyed_by_endpoint():
+    # Regression (found by the live multi-chain smoke test): two chains with different RPC URLs must
+    # NOT share a cached gas price. Previously the first chain's value leaked to the rest for ~5s.
+    eth_rpc, l2_rpc = "https://eth.example/rpc", "https://l2.example/rpc"
+    async with respx.mock:
+        respx.post(eth_rpc).mock(
+            return_value=httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x3b9aca00"})  # 1 gwei
+        )
+        respx.post(l2_rpc).mock(
+            return_value=httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x5f5e100"})  # 0.1 gwei
+        )
+        async with httpx.AsyncClient() as c:
+            assert await fetch_gas_price_wei(c, [eth_rpc]) == 1_000_000_000
+            # The L2 endpoint must return its own price, not the cached mainnet 1 gwei.
+            assert await fetch_gas_price_wei(c, [l2_rpc]) == 100_000_000
+
+
 async def test_fetch_returns_default_when_all_fail():
     async with respx.mock:
         respx.post(PRIMARY).mock(return_value=httpx.Response(500))
@@ -80,3 +97,33 @@ async def test_token_out_per_wei_is_one_for_weth():
 async def test_token_out_per_wei_none_for_unsupported_chain():
     async with httpx.AsyncClient() as c:
         assert await fetch_token_out_per_wei(c, [PRIMARY], 999999, USDC) is None
+
+
+async def test_token_out_per_wei_is_one_for_wrapped_native_on_all_chains():
+    # WETH on 1/42161/8453, WBNB on 56 — each short-circuits to 1.0 (no HTTP), proving every
+    # supported chain has a wrapped-native entry.
+    wrapped = {
+        1: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+        42161: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+        8453: "0x4200000000000000000000000000000000000006",
+        56: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    }
+    async with httpx.AsyncClient() as c:
+        for chain_id, wnative in wrapped.items():
+            assert await fetch_token_out_per_wei(c, [PRIMARY], chain_id, wnative) == 1.0
+
+
+async def test_token_out_per_wei_bsc_targets_pancake_quoter():
+    # BSC (56) must quote against PancakeSwap V3's QuoterV2, not a Uniswap address.
+    pancake_quoter = "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997"
+    bsc_usdt = "0x55d398326f99059fF775485246999027B3197955"
+    amount_out = 600 * 10**18
+    result = "0x" + f"{amount_out:064x}"
+    async with respx.mock:
+        route = respx.post(PRIMARY).mock(
+            return_value=httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": result})
+        )
+        async with httpx.AsyncClient() as c:
+            price = await fetch_token_out_per_wei(c, [PRIMARY], 56, bsc_usdt)
+    assert price == amount_out / 1e18
+    assert pancake_quoter.lower()[2:] in route.calls.last.request.content.decode().lower()

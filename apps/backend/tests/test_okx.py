@@ -91,3 +91,30 @@ async def test_okx_raises_on_api_error():
                 assert False, "expected ValueError"
             except ValueError as e:
                 assert "51000" in str(e)
+
+
+async def test_okx_uses_request_chain_and_caches_spender_per_chain():
+    # Same provider instance, two different chains: chainIndex must follow the request, and the
+    # approve-spender cache must be keyed by chain (regression: a shared slot would hand chain 56
+    # chain 8453's spender for the singleton's whole lifetime).
+    async with respx.mock:
+        swap = respx.get(url__startswith=f"{OKX}/api/v6/dex/aggregator/swap").mock(
+            return_value=httpx.Response(200, json=SWAP_RESPONSE)
+        )
+        approve = respx.get(
+            url__startswith=f"{OKX}/api/v6/dex/aggregator/approve-transaction"
+        ).mock(return_value=httpx.Response(200, json=APPROVE_RESPONSE))
+        async with httpx.AsyncClient() as client:
+            provider = OkxProvider(_settings(), client)
+            await provider.get_quote(
+                QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=8453, slippage_bps=50)
+            )
+            await provider.get_quote(
+                QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=56, slippage_bps=50)
+            )
+
+    assert "chainIndex=8453" in str(swap.calls[0].request.url)
+    assert "chainIndex=56" in str(swap.calls[1].request.url)
+    # Fetched once per chain (2x), not reused across chains.
+    assert approve.call_count == 2
+    assert set(provider._approve_spender) == {8453, 56}

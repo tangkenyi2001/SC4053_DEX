@@ -21,6 +21,16 @@ FYND_CHAIN_NAMES: dict[int, str] = {
     56: "bsc",
 }
 
+# Per-chain keyless public JSON-RPC endpoints. Used by the gas oracle (eth_gasPrice) and the
+# on-chain native->token_out price quoter. The user's own RPC_URL (which may carry an API key) is
+# tried first, but only for its own chain — a mainnet key can't read Arbitrum/Base/BSC gas.
+DEFAULT_RPC_URLS: dict[int, str] = {
+    1: "https://ethereum-rpc.publicnode.com",
+    42161: "https://arbitrum-one-rpc.publicnode.com",
+    8453: "https://base-rpc.publicnode.com",
+    56: "https://bsc-rpc.publicnode.com",
+}
+
 
 class Settings(BaseSettings):
     # Read the shared .env at the repo root (two levels up from apps/backend).
@@ -39,8 +49,26 @@ class Settings(BaseSettings):
 
     @property
     def gas_price_rpc_urls(self) -> list[str]:
-        """Preferred RPC first, keyless public node as fallback."""
+        """Preferred RPC first, keyless public node as fallback (default chain only)."""
         return [self.rpc_url, self.gas_price_rpc_url]
+
+    def rpc_urls_for(self, chain_id: int) -> list[str]:
+        """RPC endpoints to try for a chain, in order: the user's keyed RPC (only for the chain it
+        belongs to), then that chain's keyless public node. The gas oracle tolerates empty or
+        placeholder URLs by skipping to the next, so a stale mainnet RPC never leaks to an L2."""
+        urls: list[str] = []
+        if chain_id == self.chain_id and self.rpc_url:
+            urls.append(self.rpc_url)
+        public = DEFAULT_RPC_URLS.get(chain_id)
+        if public and public not in urls:
+            urls.append(public)
+        return urls
+
+    def router_address_for(self, chain_id: int) -> str:
+        """Deployed AggregatorRouter for a chain — the custody/sender address adapters encode into
+        provider calldata. Only the configured default chain has a known router today; the full
+        per-chain deployment map lands in Phase 5 (see docs/BACKLOG.md)."""
+        return self.aggregator_router_address if chain_id == self.chain_id else ""
 
     # Internal router (fynd). Hosted API by default; point fynd_base_url at http://localhost:3000
     # (and clear fynd_api_key) to use a self-hosted `fynd serve` instance instead.

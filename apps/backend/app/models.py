@@ -15,6 +15,9 @@ class QuoteRequest(BaseModel):
     token_in: str = Field(..., description="ERC-20 address of the input token")
     token_out: str = Field(..., description="ERC-20 address of the output token")
     amount_in: str = Field(..., description="Input amount, in token_in smallest units")
+    chain_id: int = Field(
+        1, description="EVM chain the swap executes on (1 ETH / 42161 Arbitrum / 8453 Base / 56 BSC)"
+    )
     slippage_bps: int = Field(50, ge=0, le=10_000, description="Slippage tolerance in basis points")
     deadline_seconds: int = Field(600, gt=0, description="Seconds from now until the tx expires")
     taker: str | None = Field(None, description="Wallet address that will execute the swap")

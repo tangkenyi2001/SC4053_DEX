@@ -37,7 +37,10 @@ class OkxProvider(Provider):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self._approve_spender: str | None = None
+        # The approve spender is stable per chain but differs across chains, so cache it per
+        # chain_id. (A single shared slot would hand chain B chain A's spender — this provider is a
+        # long-lived singleton, so that would persist for the app's lifetime.)
+        self._approve_spender: dict[int, str] = {}
 
     def _auth_headers(self, method: str, request_path: str, body: str = "") -> dict[str, str]:
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
@@ -69,25 +72,25 @@ class OkxProvider(Provider):
             raise ValueError(f"okx error {payload.get('code')}: {payload.get('msg')}")
         return payload["data"]
 
-    async def _approval_spender(self, token: str, amount: str) -> str:
-        if self._approve_spender is None:
+    async def _approval_spender(self, chain_id: int, token: str, amount: str) -> str:
+        if chain_id not in self._approve_spender:
             data = await self._get(
                 "/api/v6/dex/aggregator/approve-transaction",
                 {
-                    "chainIndex": str(self.settings.chain_id),
+                    "chainIndex": str(chain_id),
                     "tokenContractAddress": token,
                     "approveAmount": amount,
                 },
             )
-            self._approve_spender = data[0]["dexContractAddress"]
-        return self._approve_spender
+            self._approve_spender[chain_id] = data[0]["dexContractAddress"]
+        return self._approve_spender[chain_id]
 
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
-        user = self.settings.aggregator_router_address or req.taker or _NULL_ADDRESS
+        user = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         data = await self._get(
             "/api/v6/dex/aggregator/swap",
             {
-                "chainIndex": str(self.settings.chain_id),
+                "chainIndex": str(req.chain_id),
                 "amount": req.amount_in,
                 "fromTokenAddress": req.token_in,
                 "toTokenAddress": req.token_out,
@@ -108,7 +111,7 @@ class OkxProvider(Provider):
             target_contract=tx["to"],
             call_data=tx["data"],
             value=str(tx.get("value", "0")),
-            allowance_target=await self._approval_spender(req.token_in, req.amount_in),
+            allowance_target=await self._approval_spender(req.chain_id, req.token_in, req.amount_in),
             price_impact_bps=_pct_to_bps(rr.get("priceImpactPercent")),
         )
 

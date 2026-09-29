@@ -53,6 +53,17 @@ async def test_zerox_maps_quote():
     assert q.call_data == "0xabcdef"
 
 
+async def test_zerox_uses_request_chain_id():
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=42161, slippage_bps=50)
+    async with respx.mock:
+        route = respx.get(url__startswith=f"{BASE}/swap/allowance-holder/quote").mock(
+            return_value=httpx.Response(200, json=QUOTE)
+        )
+        async with httpx.AsyncClient() as client:
+            await ZeroExProvider(_settings(), client).get_quote(req)
+    assert "chainId=42161" in str(route.calls.last.request.url)
+
+
 async def test_zerox_raises_when_no_liquidity():
     req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", slippage_bps=50)
     async with respx.mock:

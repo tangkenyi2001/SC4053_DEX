@@ -141,6 +141,18 @@ async def test_fynd_projects_route_swaps():
     assert q.route.hops[1].split == 0.3 and q.route.hops[2].protocol == "curve"
 
 
+async def test_fynd_uses_chain_path_segment():
+    # A non-default chain_id maps to fynd's chain-name path segment (…/v1/base/quote).
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=8453, slippage_bps=50)
+    base_quote_url = "https://fynd-api.propellerheads.xyz/v1/base/quote"
+    async with respx.mock:
+        route = respx.post(base_quote_url).mock(return_value=httpx.Response(200, json=SAMPLE_RESPONSE))
+        async with httpx.AsyncClient() as client:
+            q = await FyndProvider(_settings(), client).get_quote(req)
+    assert route.called  # request hit the /base/ path, not /ethereum/
+    assert q.provider == "fynd"
+
+
 async def test_fynd_route_none_when_absent():
     # No route key at all -> route stays None (external-provider-style), no crash.
     resp = {"orders": [{k: v for k, v in SAMPLE_RESPONSE["orders"][0].items() if k != "route"}]}
