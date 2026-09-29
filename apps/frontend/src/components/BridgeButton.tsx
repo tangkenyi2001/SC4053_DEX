@@ -22,6 +22,7 @@ interface Props {
   request: BridgeRequest | null;
   quote: BridgeResponse | undefined;
   tokenIn: TokenInfo;
+  isQuoting: boolean;
 }
 
 const NATIVE_SENTINEL = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
@@ -31,7 +32,7 @@ function isNative(address: string): boolean {
   return a === NATIVE_SENTINEL || /^0x0+$/.test(a);
 }
 
-export function BridgeButton({ fromChainId, request, quote, tokenIn }: Props) {
+export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }: Props) {
   const { address, isConnected } = useAccount();
   const { connect, connectors } = useConnect();
   const connectedChainId = useChainId();
@@ -111,8 +112,14 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn }: Props) {
   } else if (connectedChainId !== fromChainId) {
     label = `Switch to ${chainName(fromChainId)}`;
     action = () => switchChain({ chainId: fromChainId });
-  } else if (!hasQuote) {
+  } else if (!request) {
     label = "Enter an amount";
+    disabled = true;
+  } else if (isQuoting) {
+    label = "Finding route…";
+    disabled = true;
+  } else if (!quote) {
+    label = "No route available";
     disabled = true;
   } else if (!trusted) {
     label = "Unrecognized route";

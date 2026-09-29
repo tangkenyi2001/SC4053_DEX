@@ -114,9 +114,21 @@ async def test_solve_bridge_ranks_by_min_amount_out_and_drops_failures():
         _FakeBridge("b", _bq("b", "200")),
         _FakeBridge("c", error=RuntimeError("boom")),
     ]
-    ranked = await solve_bridge(providers, REQ, timeout_s=1.0)
-    # Higher guaranteed output first; the failing provider is dropped, not fatal.
+    ranked, errors = await solve_bridge(providers, REQ, timeout_s=1.0)
+    # Higher guaranteed output first; the failing provider is dropped (but its error is kept).
     assert [q.provider for q in ranked] == ["b", "a"]
+    assert len(errors) == 1
+
+
+async def test_is_rate_limited_detects_429():
+    import httpx as _httpx
+
+    from app.bridge import is_rate_limited
+
+    resp = _httpx.Response(429, request=_httpx.Request("GET", "https://li.quest/v1/quote"))
+    err = _httpx.HTTPStatusError("rate limited", request=resp.request, response=resp)
+    assert is_rate_limited([err]) is True
+    assert is_rate_limited([RuntimeError("other")]) is False
 
 
 def test_build_bridge_response_carries_floor_and_chains():

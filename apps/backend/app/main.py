@@ -9,7 +9,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.bridge import build_bridge_providers, build_bridge_response, solve_bridge
+from app.bridge import build_bridge_providers, build_bridge_response, is_rate_limited, solve_bridge
 from app.config import get_settings
 from app.models import BridgeRequest, BridgeResponse, QuoteRequest, QuoteResponse
 from app.payload import build_response
@@ -68,7 +68,12 @@ async def quote(req: QuoteRequest) -> QuoteResponse:
 async def bridge(req: BridgeRequest) -> BridgeResponse:
     # Cross-chain race: rank bridge providers by guaranteed destination output (min_amount_out).
     # Bridges execute directly from the wallet, so no on-chain router payload is built here.
-    ranked = await solve_bridge(app.state.bridge_providers, req, settings.bridge_timeout_s)
+    ranked, errors = await solve_bridge(app.state.bridge_providers, req, settings.bridge_timeout_s)
     if not ranked:
+        if is_rate_limited(errors):
+            raise HTTPException(
+                status_code=503,
+                detail="Bridge provider is rate-limited right now — set LIFI_API_KEY to raise limits, or retry shortly.",
+            )
         raise HTTPException(status_code=502, detail="No bridge route found in time")
     return build_bridge_response(winner=ranked[0], candidates=ranked, req=req)

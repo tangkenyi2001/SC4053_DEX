@@ -183,7 +183,13 @@ export function BridgePanel() {
             </div>
           </div>
         </div>
-        <BridgeButton fromChainId={fromChainId} request={request} quote={quote} tokenIn={tokenIn} />
+        <BridgeButton
+          fromChainId={fromChainId}
+          request={request}
+          quote={quote}
+          tokenIn={tokenIn}
+          isQuoting={isLoading}
+        />
       </section>
 
       {/* Route details */}

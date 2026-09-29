@@ -32,7 +32,11 @@ QUOTE = {
 
 
 def _settings() -> Settings:
-    return Settings(chain_id=1, lifi_api_url=BASE, lifi_api_key="", aggregator_router_address="")
+    # Pin lifi_integrator so the test doesn't inherit whatever LIFI_INTEGRATOR the local .env sets.
+    return Settings(
+        chain_id=1, lifi_api_url=BASE, lifi_api_key="", lifi_integrator="sc4053-dex",
+        aggregator_router_address="",
+    )
 
 
 def test_to_int_parses_hex_and_decimal():

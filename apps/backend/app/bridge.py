@@ -31,16 +31,20 @@ def build_bridge_providers(settings: Settings, client: httpx.AsyncClient) -> lis
 
 async def _quote_with_timeout(
     provider: BridgeProvider, req: BridgeRequest, timeout_s: float
-) -> BridgeQuote | None:
-    """Run one bridge provider under a timeout. Returns None on timeout/any error (never raises)."""
+) -> tuple[BridgeQuote | None, Exception | None]:
+    """Run one bridge provider under a timeout. Returns (quote, None) or (None, error); never raises.
+
+    The error is kept (not just logged) so the endpoint can tell a genuine no-route apart from an
+    upstream problem like provider rate-limiting.
+    """
     try:
-        return await asyncio.wait_for(provider.get_bridge_quote(req), timeout=timeout_s)
-    except TimeoutError:
+        return await asyncio.wait_for(provider.get_bridge_quote(req), timeout=timeout_s), None
+    except TimeoutError as e:
         logger.warning("bridge provider %s timed out after %.3fs", provider.name, timeout_s)
-        return None
-    except Exception:  # noqa: BLE001 - one bad provider must not fail the race
+        return None, e
+    except Exception as e:  # noqa: BLE001 - one bad provider must not fail the race
         logger.exception("bridge provider %s failed", provider.name)
-        return None
+        return None, e
 
 
 def rank_bridges(quotes: list[BridgeQuote]) -> list[BridgeQuote]:
@@ -50,10 +54,19 @@ def rank_bridges(quotes: list[BridgeQuote]) -> list[BridgeQuote]:
 
 async def solve_bridge(
     providers: list[BridgeProvider], req: BridgeRequest, timeout_s: float
-) -> list[BridgeQuote]:
-    """Race bridge providers and rank by guaranteed output. Best is ``result[0]``."""
+) -> tuple[list[BridgeQuote], list[Exception]]:
+    """Race bridge providers; return (ranked quotes, provider errors). Best is ``quotes[0]``."""
     results = await asyncio.gather(*(_quote_with_timeout(p, req, timeout_s) for p in providers))
-    return rank_bridges([q for q in results if q is not None])
+    quotes = [q for q, _ in results if q is not None]
+    errors = [e for _, e in results if e is not None]
+    return rank_bridges(quotes), errors
+
+
+def is_rate_limited(errors: list[Exception]) -> bool:
+    """True if a provider failed with HTTP 429 — so the endpoint can say so instead of 'no route'."""
+    return any(
+        isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 429 for e in errors
+    )
 
 
 def build_bridge_response(
