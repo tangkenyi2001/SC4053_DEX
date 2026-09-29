@@ -45,13 +45,13 @@ async def healthz() -> dict[str, str]:
 
 @app.post("/quote", response_model=QuoteResponse)
 async def quote(req: QuoteRequest) -> QuoteResponse:
-    # One uniform gas price + one on-chain ETH->token_out price for the whole race, fetched
-    # concurrently. The price fills gas normalization for providers that don't return token prices.
+    # One uniform gas price + one on-chain native->token_out price for the whole race, fetched
+    # concurrently on the request's own chain. The price fills gas normalization for providers that
+    # don't return token prices. RPC selection is per-chain so an L2 never inherits mainnet gas.
+    rpc_urls = settings.rpc_urls_for(req.chain_id)
     gas_price_wei, fallback_price = await asyncio.gather(
-        fetch_gas_price_wei(app.state.http, settings.gas_price_rpc_urls),
-        fetch_token_out_per_wei(
-            app.state.http, settings.gas_price_rpc_urls, settings.chain_id, req.token_out
-        ),
+        fetch_gas_price_wei(app.state.http, rpc_urls),
+        fetch_token_out_per_wei(app.state.http, rpc_urls, req.chain_id, req.token_out),
     )
     ranked = await solve(
         app.state.providers, req, settings.provider_timeout_s, gas_price_wei, fallback_price

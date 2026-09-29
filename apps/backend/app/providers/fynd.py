@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.config import FYND_CHAIN_NAMES
 from app.models import NormalizedQuote, QuoteRequest, RouteHop, RouteInfo
 
 from .base import Provider
@@ -78,21 +79,22 @@ class FyndProvider(Provider):
     def _is_hosted(self) -> bool:
         return "propellerheads" in self.settings.fynd_base_url or bool(self.settings.fynd_api_key)
 
-    def _quote_url(self) -> str:
+    def _quote_url(self, chain_id: int) -> str:
         base = self.settings.fynd_base_url.rstrip("/")
         # Hosted gateway inserts a /{chain} segment and requires auth; self-host does not.
-        return f"{base}/v1/{self.settings.fynd_chain}/quote" if self._is_hosted else f"{base}/v1/quote"
+        chain = FYND_CHAIN_NAMES.get(chain_id, "ethereum")
+        return f"{base}/v1/{chain}/quote" if self._is_hosted else f"{base}/v1/quote"
 
     def _headers(self) -> dict[str, str]:
         key = self.settings.fynd_api_key
         return {"Authorization": key} if key else {}
 
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
-        sender = self.settings.aggregator_router_address or req.taker or _NULL_ADDRESS
+        sender = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         slippage = f"{req.slippage_bps / 10_000}"
 
         resp = await self.client.post(
-            self._quote_url(),
+            self._quote_url(req.chain_id),
             headers=self._headers(),
             json={
                 "orders": [

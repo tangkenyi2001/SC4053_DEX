@@ -19,11 +19,11 @@ class ZeroExProvider(Provider):
     name = "0x"
 
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
-        taker = self.settings.aggregator_router_address or req.taker or _NULL_ADDRESS
+        taker = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         resp = await self.client.get(
             f"{self.settings.zerox_api_url.rstrip('/')}/swap/allowance-holder/quote",
             params={
-                "chainId": self.settings.chain_id,
+                "chainId": req.chain_id,
                 "sellToken": req.token_in,
                 "buyToken": req.token_out,
                 "sellAmount": req.amount_in,

@@ -44,6 +44,22 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [ ] Confirm net-output conversion for stablecoin vs volatile output tokens
 - [ ] Tune `PROVIDER_TIMEOUT_MS`; add per-provider metrics/logging
 
+### M1.5 — Multi-chain swap (Phase 1)
+- [x] `chain_id` is a per-request field (`QuoteRequest.chain_id`), threaded through all five
+  adapters instead of the global `settings.chain_id`.
+- [x] Per-chain RPC selection (`Settings.rpc_urls_for`): user's keyed `RPC_URL` only for its own
+  chain, keyless public node per chain otherwise — a mainnet key never reads L2/BSC gas.
+- [x] Extended the on-chain price quoter to all four chains: Uniswap V3 QuoterV2 on 1/42161/8453,
+  **PancakeSwap V3** QuoterV2 on 56 (BSC), with a per-chain wrapped-native map (WETH / WBNB) and
+  PancakeSwap fee tiers. Verified addresses against each DEX's official deployment docs.
+- [x] OKX approve-spender cache keyed by `chain_id` (was a single instance slot).
+- [x] `Settings.router_address_for(chain_id)` — resolves the custody/sender router per chain;
+  non-default chains fall back to the taker until their router is deployed.
+- [ ] Per-chain deployed `AggregatorRouter` addresses + per-chain approved-target allowlist
+  (deferred to Phase 5 / M2 "default approved targets per chain").
+- [ ] Frontend: chain selector, wagmi chains, per-chain token lists, per-chain router map, consume
+  `VITE_CHAIN_ID` (Phase 2).
+
 ### M2 — Router contract & tests
 - [x] `AggregatorRouter.sol` (allowlist, reentrancy, minOut, deadline, dust refund, fee)
 - [x] Unit tests (happy path, reverts, fee, access control, reentrancy)
@@ -91,6 +107,11 @@ raw material for audit-report §5.
 | 3 | "Racing providers…" loading text flickered over an already-displayed quote every 10s | Loading state was gated on react-query `isFetching`, which is also `true` during background refetches | Distracting flicker that looks broken and periodically hides the live quote | Gate the first-load spinner on `isLoading`; show a subtle "updating" indicator for background refetches (`App.tsx`) | Quote stays stable across the 10s poll; only a small spinner shows during refetch |
 | 4 | `executeSwap` could send a transaction to an `undefined` router when `VITE_AGGREGATOR_ROUTER_ADDRESS` is unset | Env var read at module load with no validation or guard | Silent misfire / wasted gas / confusing failure with no user feedback | Validate with viem `isAddress`; expose `isRouterConfigured`; disable the swap button with a "Router not configured" reason (`useExecuteSwap.ts`, `SwapButton.tsx`) | Button disabled and labeled when unset; `execute()` throws a clear error before any RPC call |
 | 5 | Candidates list used `key={c.provider}`, risking duplicate React keys | AI assumed provider names are unique within a response | React reconciliation bugs / mis-render if a provider ever returns more than one candidate | Use a composite `key={`${provider}-${index}`}` (`ProviderPanel.tsx`) | No React key warnings; candidates render correctly |
+| 6 | `chain_id` was a single global setting; every non-Ethereum swap was priced with Ethereum's gas price, and the on-chain quoter only knew mainnet — so 0x (no self-priced gas) ranked on **gross** output on Arbitrum/Base/BSC | Initial spec assumed one chain; the chain dimension was hardcoded in `config.py` and the `_QUOTER_V2`/`_WETH` maps were seeded with only chain 1 | Violates the project's core net-output ranking rule off mainnet — a costlier route can win on gross, and a mainnet gas price is simply wrong for an L2 | Promoted `chain_id` to a per-request field threaded through all adapters; per-chain RPC selection (`rpc_urls_for`) so an L2 never inherits a mainnet key; extended the quoter/wrapped-native maps to 1/42161/8453 + BSC | `test_config.py::test_rpc_urls_for_other_chain_never_leaks_mainnet_rpc`; per-adapter `*_uses_request_chain_id`; `test_pricing.py::test_token_out_per_wei_is_one_for_wrapped_native_on_all_chains` |
+| 7 | OKX cached the ERC-20 approve spender in one instance slot with no chain key; as a reused singleton it would return chain A's spender for every later chain | Cache written under a single-chain design; "stable per chain" was read as "stable, period" | Latent until per-request chain lands, then it hands the wrong allowance target on the 2nd chain queried → failed or unsafe approvals for the app's lifetime | Cache keyed by `chain_id` (`dict[int,str]`); spender fetched once per chain | `test_okx.py::test_okx_uses_request_chain_and_caches_spender_per_chain` (approve fetched 2× for 2 chains; cache holds both keys) |
+| 8 | Gas normalization assumed the native token is ETH — the quoter map held only mainnet WETH and OKX/Binance scan for the `ETH`/`WETH` symbol; on BSC gas is BNB, so gas was unpriceable → 0 → gross ranking | Mainnet-centric assumption ("wrapped native == WETH") baked into the gas oracle | Same net-output ranking violation, specific to BSC | Per-chain wrapped-native map (WBNB on 56) + **PancakeSwap V3** QuoterV2 so BNB→token_out is quoted on-chain and gas is normalized for providers that don't self-price it | `test_pricing.py::test_token_out_per_wei_bsc_targets_pancake_quoter` |
+| 9 | A single global `aggregator_router_address` was encoded by all five adapters as the custody/sender in provider calldata; per-chain router deployments make that address wrong on every chain but one | One env var for "the router" under a single-chain deployment assumption | Calldata bound to the wrong custody contract on other chains → funds pulled from / approved to the wrong address | `router_address_for(chain_id)` returns the configured router only for its own chain and `""` elsewhere, so other chains safely fall back to the taker; full per-chain map lands in Phase 5 | `test_config.py::test_router_address_only_resolves_for_the_configured_chain` |
+| 10 | `fetch_gas_price_wei` cached one global gas price with no chain key; within the 5s TTL, chains queried after the first were served the **first** chain's gas price (mainnet ~1 gwei leaked to Arbitrum/Base, whose real gas is ~0.02 / ~0.006 gwei) | The gas-price cache was written for a single-chain backend, so its TTL slot keyed nothing — there was only ever one chain | Net-output ranking corruption on every chain after the first: an L2 swap priced with ~50–150× too-high gas mis-ranks providers by gas units, and it's silent (no error) | Key the cache by the primary RPC URL, which identifies the chain's endpoint; each chain caches independently | **Found by the live multi-chain smoke test** (identical 3.3633 gwei across ETH/Arb/Base); `test_pricing.py::test_gas_price_cache_is_keyed_by_endpoint`; re-run shows ETH 1.0 / Arb 0.02 / Base 0.006 / BSC 1.0 gwei |
 
 > Row 1 is a worked example showing the expected level of detail — replace or extend it with the
 > issues your team actually finds. Candidate areas to probe: reentrancy, access control, slippage
@@ -105,6 +126,11 @@ raw material for audit-report §5.
 - [ ] Which chains do we support at launch, and which provider targets are approved on each?
 - [ ] Buy orders (exact-output) — fynd only supports sell orders today (`docs/fynd.md`); out of scope?
 - [ ] Where does `fynd` run for grading (local vs hosted), and is it in scope for the demo?
+- [x] **fynd chain coverage (live-tested 2026-09-29):** hosted fynd answers on Ethereum / Arbitrum /
+  Base but **times out on BSC** (>8s) — Tycho depth/support on BSC is thin, as anticipated. The
+  race drops it and the other four providers (OKX / 0x / Binance / LI.FI) cover BSC. No code change
+  needed; note for the demo that fynd is effectively ETH/Arb/Base-only. Also, under the real
+  `PROVIDER_TIMEOUT_MS=1500` fynd's latency should be re-checked per chain (tuning item above).
 - [ ] **Fynd execution path**: Fynd's router pulls input via `transfer_from(sender, …)`. Executing
   *through* our `AggregatorRouter` requires the encoded `sender` to be the router's address and the
   router to hold + approve the input; executing *directly* from the wallet requires `sender` = taker.

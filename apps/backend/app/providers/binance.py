@@ -49,9 +49,9 @@ class BinanceProvider(Provider):
         ).decode()
 
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
-        wallet = self.settings.aggregator_router_address or req.taker or _NULL_ADDRESS
+        wallet = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         params = {
-            "binanceChainId": str(self.settings.chain_id),
+            "binanceChainId": str(req.chain_id),
             "amount": req.amount_in,
             "fromTokenAddress": req.token_in,
             "toTokenAddress": req.token_out,

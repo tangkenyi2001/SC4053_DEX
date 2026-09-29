@@ -31,12 +31,13 @@ class LifiProvider(Provider):
         return {"x-lifi-api-key": self.settings.lifi_api_key} if self.settings.lifi_api_key else {}
 
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
-        from_address = self.settings.aggregator_router_address or req.taker or _NULL_ADDRESS
+        from_address = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         resp = await self.client.get(
             f"{self.settings.lifi_api_url.rstrip('/')}/v1/quote",
             params={
-                "fromChain": self.settings.chain_id,
-                "toChain": self.settings.chain_id,
+                # Same-chain swaps only on this endpoint; cross-chain bridging is Phase 3.
+                "fromChain": req.chain_id,
+                "toChain": req.chain_id,
                 "fromToken": req.token_in,
                 "toToken": req.token_out,
                 "fromAmount": req.amount_in,

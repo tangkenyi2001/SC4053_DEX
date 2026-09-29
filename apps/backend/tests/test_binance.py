@@ -79,6 +79,15 @@ def test_binance_signature_is_hmac_over_build_path():
     assert p._sign(query, ts) == expected
 
 
+async def test_binance_uses_request_chain_id():
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=56, slippage_bps=50)
+    async with respx.mock:
+        route = respx.get(url__startswith=ENDPOINT).mock(return_value=httpx.Response(200, json=RESPONSE))
+        async with httpx.AsyncClient() as client:
+            await BinanceProvider(_settings(), client).get_quote(req)
+    assert "binanceChainId=56" in str(route.calls.last.request.url)
+
+
 async def test_binance_raises_on_error_code():
     req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", slippage_bps=50)
     async with respx.mock:

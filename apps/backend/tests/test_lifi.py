@@ -63,3 +63,16 @@ async def test_lifi_maps_quote():
     assert q.value == "0"  # parsed from hex "0x0"
     assert q.token_out_per_wei == (2645.77 / 1.0004) * (10**6) / 1e18
     assert q.price_impact_bps == 21  # (264.577-264.0136)/264.577 * 1e4
+
+
+async def test_lifi_uses_request_chain_id():
+    # Same-chain swap on the request's chain (bridging with fromChain != toChain is Phase 3).
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=8453, slippage_bps=50, taker="0x1111111111111111111111111111111111111111")
+    async with respx.mock:
+        route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
+            return_value=httpx.Response(200, json=QUOTE)
+        )
+        async with httpx.AsyncClient() as client:
+            await LifiProvider(_settings(), client).get_quote(req)
+    sent = str(route.calls.last.request.url)
+    assert "fromChain=8453" in sent and "toChain=8453" in sent
