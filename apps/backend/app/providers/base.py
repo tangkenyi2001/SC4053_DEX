@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 import httpx
 
 from app.config import Settings
-from app.models import NormalizedQuote, QuoteRequest
+from app.models import BridgeQuote, BridgeRequest, NormalizedQuote, QuoteRequest
 
 
 class Provider(ABC):
@@ -27,4 +27,21 @@ class Provider(ABC):
     @abstractmethod
     async def get_quote(self, req: QuoteRequest) -> NormalizedQuote:
         """Fetch a quote and normalize it. Raise on any failure."""
+        raise NotImplementedError
+
+
+class BridgeProvider(ABC):
+    """A cross-chain quote source. Like Provider, adapters must not swallow errors or apply their
+    own timeout — the bridge solver owns timeout and fallback so the race stays bounded."""
+
+    #: Stable identifier surfaced to the frontend (e.g. "lifi").
+    name: str
+
+    def __init__(self, settings: Settings, client: httpx.AsyncClient) -> None:
+        self.settings = settings
+        self.client = client
+
+    @abstractmethod
+    async def get_bridge_quote(self, req: BridgeRequest) -> BridgeQuote:
+        """Fetch a cross-chain quote and normalize it. Raise on any failure."""
         raise NotImplementedError

@@ -108,11 +108,18 @@ class Settings(BaseSettings):
 
     # Race tuning
     provider_timeout_ms: int = 1500
+    # Bridges call cross-chain aggregators (route-finding across many bridges) and are legitimately
+    # slower than a same-chain swap, so they get their own, larger bound.
+    bridge_timeout_ms: int = 6000
     allowed_origins: str = "http://localhost:5173"
 
     @property
     def provider_timeout_s(self) -> float:
         return self.provider_timeout_ms / 1000.0
+
+    @property
+    def bridge_timeout_s(self) -> float:
+        return self.bridge_timeout_ms / 1000.0
 
     @property
     def cors_origins(self) -> list[str]:

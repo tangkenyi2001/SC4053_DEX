@@ -62,3 +62,48 @@ export interface QuoteResponse {
   deadline: number;
   candidates: NormalizedQuote[];
 }
+
+// Bridge (cross-chain) — mirrors the backend BridgeRequest/BridgeQuote/BridgeResponse in
+// apps/backend/app/models.py. Bridges execute directly from the wallet (not our router).
+
+export interface BridgeRequest {
+  token_in: string;
+  token_out: string;
+  amount_in: string;
+  from_chain_id: number;
+  to_chain_id: number;
+  slippage_bps: number;
+  deadline_seconds: number;
+  taker?: string;
+}
+
+export interface BridgeQuote {
+  provider: string;
+  tool?: string | null; // underlying bridge, e.g. "across"
+  from_chain_id: number;
+  to_chain_id: number;
+  amount_out: string; // gross output on the destination chain
+  min_amount_out: string; // guaranteed floor (provider-enforced)
+  from_amount_usd?: number | null;
+  to_amount_usd?: number | null;
+  gas_cost_usd?: number | null;
+  fee_cost_usd?: number | null;
+  estimated_duration_s?: number | null;
+  target_contract: string;
+  call_data: string;
+  value: string;
+  allowance_target: string;
+}
+
+export interface BridgeResponse {
+  winner: BridgeQuote;
+  expected_output: string;
+  minimum_output: string;
+  target_contract: string;
+  call_data: string;
+  value: string;
+  allowance_target: string;
+  from_chain_id: number;
+  to_chain_id: number;
+  candidates: BridgeQuote[];
+}

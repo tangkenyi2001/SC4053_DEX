@@ -100,6 +100,35 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [ ] §7 Improvements & Refinements
 - [ ] §8 Lessons Learned
 
+### M6 — Bridge / cross-chain (Phase 3–4)
+- [x] Backend `/bridge` endpoint + `BridgeRequest` / `BridgeQuote` / `BridgeResponse` models,
+  distinct from swap (cross-chain output can't use the router's balance-delta minOut).
+- [x] LI.FI cross-chain adapter (`providers/lifi_bridge.py`) — `fromChain != toChain`, supports
+  cross-chain-to-different-token. Live-verified: Base WETH→Arbitrum USDC, Ethereum USDC→BSC USDT,
+  Arbitrum USDC→Base USDC (each returns tool, toAmountMin floor, duration, USD gas/fee).
+- [x] Bridge solver (`bridge.py`) — bounded parallel race, ranks by `min_amount_out` (LI.FI's
+  `toAmountMin`, the provider-enforced floor); source gas and dest output are on different chains,
+  so the swap solver's single-chain `net = amount_out − gas_cost` doesn't apply.
+- [x] Larger bridge race bound (`BRIDGE_TIMEOUT_MS=6000`) — cross-chain routing is legitimately
+  slower than a same-chain swap.
+- [x] Frontend Swap|Bridge tab (`App` `ModeTabs`) + `BridgePanel` (dual chain/token selectors,
+  live route-details card) + direct-wallet execution (`useExecuteBridge`: approve → send, no router)
+  + guardrails: pinned LI.FI-diamond target allowlist (`isTrustedBridgeTarget`), approve only the
+  provider's spender, guaranteed-minimum surfaced, LI.FI `scan.li.fi` cross-chain status link.
+  Verified in-browser (Ethereum USDC → Arbitrum USDC via Across). Disconnected quotes use a preview
+  taker for indicative rates (LI.FI 502s on the zero address); connecting refetches with the real
+  taker before execute.
+- [ ] Optional 2nd bridge provider (OKX cross-chain) to keep the "race" narrative for bridges.
+
+**Architecture decision (feeds audit §4/§5/§7):** bridges execute the provider's calldata DIRECTLY
+from the user's wallet, NOT through `AggregatorRouter`. A source-chain contract cannot verify a
+destination-chain `minOut` — the output never lands on the source chain — so the router's core
+guarantee is *structurally* unenforceable cross-chain; the slippage floor instead lives in the
+bridge provider's own calldata (`toAmountMin`), which we surface as `minimum_output`. A
+`BridgeForwarder` contract would add custody + attack surface for a check it cannot perform, so we
+don't build one. Same-chain swaps keep using the router (its invariants hold there); the execution
+path is selected by `from_chain_id == to_chain_id`.
+
 ---
 
 ## Problems & Vulnerability Log

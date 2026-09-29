@@ -8,15 +8,20 @@ import { SwapForm } from "@/components/SwapForm";
 import { SwapButton } from "@/components/SwapButton";
 import { ProviderPanel } from "@/components/ProviderPanel";
 import { RoutePanel } from "@/components/RoutePanel";
+import { BridgePanel } from "@/components/BridgePanel";
 import { useQuote } from "@/hooks/useQuote";
 import { humanizeQuoteError } from "@/lib/errors";
 import { DEFAULT_CHAIN_ID } from "@/lib/chains";
 import { defaultPair, type TokenInfo } from "@/lib/tokens";
+import { cn } from "@/lib/utils";
 import type { QuoteRequest } from "@/types/quote";
+
+type Mode = "swap" | "bridge";
 
 export default function App() {
   const { address } = useAccount();
   const { switchChain } = useSwitchChain();
+  const [mode, setMode] = useState<Mode>("swap");
   const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN_ID);
   const [tokenIn, setTokenIn] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[0]);
   const [tokenOut, setTokenOut] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[1]);
@@ -71,12 +76,17 @@ export default function App() {
           <span className="font-semibold">Meta-DEX Aggregator</span>
         </div>
         <div className="flex items-center gap-2">
-          <ChainSelect value={chainId} onChange={handleChainChange} />
+          {mode === "swap" && <ChainSelect value={chainId} onChange={handleChainChange} />}
           <WalletConnect />
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl space-y-4 px-4 pb-16">
+        <ModeTabs mode={mode} onChange={setMode} />
+        {mode === "bridge" ? (
+          <BridgePanel />
+        ) : (
+        <>
         {/* Top row: swap form + best-execution card */}
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* Left: swap form */}
@@ -131,7 +141,29 @@ export default function App() {
         {quote && !error && (
           <RoutePanel quote={quote} tokenIn={tokenIn} tokenOut={tokenOut} />
         )}
+        </>
+        )}
       </main>
+    </div>
+  );
+}
+
+function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
+  return (
+    <div className="inline-flex rounded-xl border border-border bg-card p-1">
+      {(["swap", "bridge"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => onChange(m)}
+          className={cn(
+            "rounded-lg px-5 py-1.5 text-sm font-semibold capitalize transition-colors",
+            mode === m ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {m}
+        </button>
+      ))}
     </div>
   );
 }

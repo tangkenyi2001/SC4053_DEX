@@ -14,6 +14,7 @@ export class QuoteError extends Error {
 export function humanizeQuoteError(err: unknown): string {
   if (err instanceof QuoteError) {
     if (err.status === 502) return "No route found for this pair and amount right now.";
+    if (err.status === 503) return err.message; // carries a specific reason (e.g. rate-limited)
     if (err.status === 400) return "Invalid swap request — check the amount and tokens.";
     if (err.status >= 500) return "The quote engine is unavailable. Try again shortly.";
     return err.message;

@@ -94,3 +94,60 @@ class QuoteResponse(BaseModel):
     value: str
     deadline: int = Field(..., description="Absolute unix timestamp the tx must execute before")
     candidates: list[NormalizedQuote] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Bridge (cross-chain) models. Distinct from swap because a bridge delivers    #
+# output on a DIFFERENT chain — our AggregatorRouter's balance-delta minOut    #
+# check can't apply, so bridges execute the provider's calldata directly from  #
+# the user's wallet (the provider's own contract enforces min output). See     #
+# docs/BACKLOG.md and the Phase 3 notes.                                       #
+# --------------------------------------------------------------------------- #
+
+
+class BridgeRequest(BaseModel):
+    token_in: str = Field(..., description="Input token address on the source chain")
+    token_out: str = Field(..., description="Output token address on the destination chain")
+    amount_in: str = Field(..., description="Input amount, in token_in smallest units")
+    from_chain_id: int = Field(..., description="Source EVM chain id")
+    to_chain_id: int = Field(..., description="Destination EVM chain id")
+    slippage_bps: int = Field(50, ge=0, le=10_000, description="Slippage tolerance in basis points")
+    deadline_seconds: int = Field(1800, gt=0, description="UX hint only; bridges take minutes")
+    taker: str | None = Field(None, description="Wallet that sends the source tx and receives on dest")
+
+
+class BridgeQuote(BaseModel):
+    """One bridge provider's cross-chain route, normalized for ranking + direct-wallet execution."""
+
+    provider: str = Field(..., description="Quote source, e.g. 'lifi'")
+    tool: str | None = Field(None, description="Underlying bridge used, e.g. 'across', 'stargate'")
+    from_chain_id: int
+    to_chain_id: int
+    amount_out: str = Field(..., description="Gross output on the destination chain (smallest units)")
+    min_amount_out: str = Field(
+        ..., description="Guaranteed minimum output (provider-enforced on-chain); the ranking key"
+    )
+    from_amount_usd: float | None = None
+    to_amount_usd: float | None = None
+    gas_cost_usd: float | None = Field(None, description="Source-chain gas cost in USD (display)")
+    fee_cost_usd: float | None = Field(None, description="Bridge/provider fees in USD (display)")
+    estimated_duration_s: int | None = Field(None, description="Estimated time to delivery, seconds")
+    # Direct-wallet execution: the user signs this tx against the provider's own contract (NOT our
+    # router — a source-chain router can't enforce a destination-chain minOut).
+    target_contract: str
+    call_data: str
+    value: str = "0"
+    allowance_target: str = Field(..., description="ERC-20 spender to approve for token_in")
+
+
+class BridgeResponse(BaseModel):
+    winner: BridgeQuote
+    expected_output: str = Field(..., description="Winner's amount_out (gross, on the dest chain)")
+    minimum_output: str = Field(..., description="Winner's min_amount_out (guaranteed floor)")
+    target_contract: str
+    call_data: str
+    value: str
+    allowance_target: str
+    from_chain_id: int
+    to_chain_id: int
+    candidates: list[BridgeQuote] = Field(default_factory=list)
