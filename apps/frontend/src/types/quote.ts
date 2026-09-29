@@ -5,6 +5,7 @@ export interface QuoteRequest {
   token_in: string;
   token_out: string;
   amount_in: string;
+  chain_id: number; // EVM chain the swap executes on (1 / 42161 / 8453 / 56)
   slippage_bps: number;
   deadline_seconds: number;
   taker?: string;

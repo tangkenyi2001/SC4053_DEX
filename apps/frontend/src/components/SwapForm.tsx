@@ -7,6 +7,7 @@ import { formatAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 interface Props {
+  chainId: number;
   tokenIn: TokenInfo;
   tokenOut: TokenInfo;
   amount: string;
@@ -25,6 +26,7 @@ interface Props {
 
 export function SwapForm(props: Props) {
   const {
+    chainId,
     tokenIn,
     tokenOut,
     amount,
@@ -87,6 +89,7 @@ export function SwapForm(props: Props) {
             className="tabular min-w-0 flex-1 bg-transparent text-3xl font-semibold outline-none placeholder:text-muted-foreground/50"
           />
           <TokenSelect
+            chainId={chainId}
             value={tokenIn}
             onChange={onTokenInChange}
             disabledAddresses={[tokenOut.address]}
@@ -120,6 +123,7 @@ export function SwapForm(props: Props) {
             {receive || "0.0"}
           </div>
           <TokenSelect
+            chainId={chainId}
             value={tokenOut}
             onChange={onTokenOutChange}
             disabledAddresses={[tokenIn.address]}

@@ -1,24 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useChainId, useConnect, useSwitchChain, useWaitForTransactionReceipt } from "wagmi";
-import { mainnet } from "wagmi/chains";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useExecuteSwap, isRouterConfigured } from "@/hooks/useExecuteSwap";
+import { useExecuteSwap } from "@/hooks/useExecuteSwap";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
+import { chainName, explorerTxUrl, routerAddressFor } from "@/lib/chains";
 import { humanizeSwapError } from "@/lib/errors";
 import type { TokenInfo } from "@/lib/tokens";
 import type { QuoteRequest, QuoteResponse } from "@/types/quote";
 
 interface Props {
+  chainId: number; // the selected/quoted chain
   request: QuoteRequest | null;
   quote: QuoteResponse | undefined;
   tokenIn: TokenInfo;
 }
 
-export function SwapButton({ request, quote, tokenIn }: Props) {
+export function SwapButton({ chainId, request, quote, tokenIn }: Props) {
   const { isConnected } = useAccount();
   const { connect, connectors } = useConnect();
-  const chainId = useChainId();
+  const connectedChainId = useChainId();
   const { switchChain } = useSwitchChain();
   const { execute, isPending } = useExecuteSwap();
   const balance = useTokenBalance(tokenIn.address);
@@ -27,10 +28,10 @@ export function SwapButton({ request, quote, tokenIn }: Props) {
   const receipt = useWaitForTransactionReceipt({ hash: txHash });
   const toastId = useRef<string | number | undefined>();
 
-  // Surface tx lifecycle as toasts with an explorer link.
+  // Surface tx lifecycle as toasts with an explorer link (for the quoted chain).
   useEffect(() => {
     if (!txHash) return;
-    const url = `https://etherscan.io/tx/${txHash}`;
+    const url = explorerTxUrl(chainId, txHash);
     if (receipt.isLoading) {
       toastId.current = toast.loading("Swap submitted — waiting for confirmation…", {
         action: { label: "View", onClick: () => window.open(url, "_blank") },
@@ -48,9 +49,10 @@ export function SwapButton({ request, quote, tokenIn }: Props) {
       });
       setTxHash(undefined);
     }
-  }, [txHash, receipt.isLoading, receipt.isSuccess, receipt.isError]);
+  }, [txHash, chainId, receipt.isLoading, receipt.isSuccess, receipt.isError]);
 
-  const wrongNetwork = isConnected && chainId !== mainnet.id;
+  const routerConfigured = Boolean(routerAddressFor(chainId));
+  const wrongNetwork = isConnected && connectedChainId !== chainId;
   const hasAmount = Boolean(request && quote);
   const insufficient =
     hasAmount && balance !== undefined && request
@@ -62,15 +64,15 @@ export function SwapButton({ request, quote, tokenIn }: Props) {
   let action: (() => void) | undefined;
   let disabled = false;
 
-  if (!isRouterConfigured) {
+  if (!routerConfigured) {
     label = "Router not configured";
     disabled = true;
   } else if (!isConnected) {
     label = "Connect wallet";
     action = () => connectors[0] && connect({ connector: connectors[0] });
   } else if (wrongNetwork) {
-    label = "Switch to Ethereum";
-    action = () => switchChain({ chainId: mainnet.id });
+    label = `Switch to ${chainName(chainId)}`;
+    action = () => switchChain({ chainId });
   } else if (!hasAmount) {
     label = "Enter an amount";
     disabled = true;

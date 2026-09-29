@@ -1,30 +1,26 @@
 import { useWriteContract } from "wagmi";
-import { isAddress } from "viem";
 import { aggregatorRouterAbi } from "@/abi/aggregatorRouter";
+import { routerAddressFor } from "@/lib/chains";
 import type { QuoteRequest, QuoteResponse } from "@/types/quote";
 
-const RAW_ROUTER = import.meta.env.VITE_AGGREGATOR_ROUTER_ADDRESS as string | undefined;
-
-/** The router address is only usable if it's a valid, non-zero address. */
-export const ROUTER_ADDRESS =
-  RAW_ROUTER && isAddress(RAW_ROUTER) ? (RAW_ROUTER as `0x${string}`) : undefined;
-export const isRouterConfigured = Boolean(ROUTER_ADDRESS);
-
 /**
- * Execute the winning swap through our AggregatorRouter. The router enforces `minimum_output`
- * and `deadline` on-chain, so a stale/adverse quote reverts rather than filling at a bad price.
+ * Execute the winning swap through our AggregatorRouter on the request's chain. The router enforces
+ * `minimum_output` and `deadline` on-chain, so a stale/adverse quote reverts rather than filling at
+ * a bad price. The router address is resolved per chain (routers are deployed per chain).
  */
 export function useExecuteSwap() {
   const { writeContractAsync, ...rest } = useWriteContract();
 
   async function execute(req: QuoteRequest, quote: QuoteResponse) {
-    if (!ROUTER_ADDRESS) {
-      // Guard: without a deployed router we'd otherwise send a tx to `undefined`.
-      throw new Error("Router not configured (set VITE_AGGREGATOR_ROUTER_ADDRESS).");
+    const router = routerAddressFor(req.chain_id);
+    if (!router) {
+      // Guard: without a deployed router for this chain we'd otherwise send a tx to `undefined`.
+      throw new Error(`Router not configured for chain ${req.chain_id}.`);
     }
     const w = quote.winner;
     return writeContractAsync({
-      address: ROUTER_ADDRESS,
+      address: router,
+      chainId: req.chain_id,
       abi: aggregatorRouterAbi,
       functionName: "executeSwap",
       value: BigInt(quote.value),
