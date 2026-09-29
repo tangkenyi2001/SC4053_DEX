@@ -57,8 +57,14 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
   non-default chains fall back to the taker until their router is deployed.
 - [ ] Per-chain deployed `AggregatorRouter` addresses + per-chain approved-target allowlist
   (deferred to Phase 5 / M2 "default approved targets per chain").
-- [ ] Frontend: chain selector, wagmi chains, per-chain token lists, per-chain router map, consume
-  `VITE_CHAIN_ID` (Phase 2).
+- [x] **Frontend multi-chain (Phase 2):** chain selector (`ChainSelect`), wagmi chains
+  `[mainnet, arbitrum, base, bsc]`, per-chain token lists (curated + LI.FI + paste-address),
+  per-chain router map (`lib/chains.routerAddressFor`), `VITE_CHAIN_ID` now consumed
+  (`DEFAULT_CHAIN_ID`), and mainnet un-hardcoded in the swap button / explorer links. Verified in
+  the browser (chain switch resets the pair; BSC loads WBNB/USDT + LI.FI list). tsc clean, 12
+  vitest pass, production build OK.
+- [ ] Per-chain deployed router addresses in env (`VITE_ROUTER_<chainId>`) once contracts ship
+  (Phase 5) — until then the swap button correctly shows "Router not configured" per chain.
 
 ### M2 — Router contract & tests
 - [x] `AggregatorRouter.sol` (allowlist, reentrancy, minOut, deadline, dust refund, fee)
@@ -71,7 +77,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 ### M3 — Frontend
 - [x] Swap UI, wallet connect, quote card, execute hook
 - [ ] ERC-20 allowance check + `approve` flow before `executeSwap`
-- [~] Real token list / search (search UI added; still backed by hardcoded `COMMON_TOKENS`)
+- [x] Real token list / search — per-chain LI.FI token list (keyless) merged with curated defaults,
+  plus paste-any-address resolution via on-chain ERC-20 metadata (`useTokenList`, `TokenSelect`)
 - [x] Tx status tracking (pending/confirmed/failed) via `useWaitForTransactionReceipt` (`SwapButton.tsx`)
 - [x] Handle backend `502 no quote` and revert reasons in the UI (`lib/errors.ts`)
 - [x] Rebuild UI on Tailwind + shadcn/ui; add Tycho/fynd route graph (Framing A)

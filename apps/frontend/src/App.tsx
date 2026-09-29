@@ -1,24 +1,39 @@
 import { useMemo, useState } from "react";
 import { parseUnits } from "viem";
-import { useAccount } from "wagmi";
+import { useAccount, useSwitchChain } from "wagmi";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 import { WalletConnect } from "@/components/WalletConnect";
+import { ChainSelect } from "@/components/ChainSelect";
 import { SwapForm } from "@/components/SwapForm";
 import { SwapButton } from "@/components/SwapButton";
 import { ProviderPanel } from "@/components/ProviderPanel";
 import { RoutePanel } from "@/components/RoutePanel";
 import { useQuote } from "@/hooks/useQuote";
 import { humanizeQuoteError } from "@/lib/errors";
-import { COMMON_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DEFAULT_CHAIN_ID } from "@/lib/chains";
+import { defaultPair, type TokenInfo } from "@/lib/tokens";
 import type { QuoteRequest } from "@/types/quote";
 
 export default function App() {
   const { address } = useAccount();
-  const [tokenIn, setTokenIn] = useState<TokenInfo>(COMMON_TOKENS[0]);
-  const [tokenOut, setTokenOut] = useState<TokenInfo>(COMMON_TOKENS[1]);
+  const { switchChain } = useSwitchChain();
+  const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN_ID);
+  const [tokenIn, setTokenIn] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[0]);
+  const [tokenOut, setTokenOut] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[1]);
   const [amount, setAmount] = useState("");
   const [slippageBps, setSlippageBps] = useState(50);
   const [deadlineSeconds, setDeadlineSeconds] = useState(600);
+
+  function handleChainChange(next: number) {
+    if (next === chainId) return;
+    setChainId(next);
+    // Tokens are chain-specific — reset the pair to that chain's defaults and clear the amount.
+    const [tin, tout] = defaultPair(next);
+    setTokenIn(tin);
+    setTokenOut(tout);
+    setAmount("");
+    if (address) switchChain({ chainId: next }); // best-effort wallet network switch
+  }
 
   const request = useMemo<QuoteRequest | null>(() => {
     if (!amount || Number(amount) <= 0) return null;
@@ -32,11 +47,12 @@ export default function App() {
       token_in: tokenIn.address,
       token_out: tokenOut.address,
       amount_in: amountIn,
+      chain_id: chainId,
       slippage_bps: slippageBps,
       deadline_seconds: deadlineSeconds,
       taker: address,
     };
-  }, [amount, tokenIn, tokenOut, slippageBps, deadlineSeconds, address]);
+  }, [amount, tokenIn, tokenOut, chainId, slippageBps, deadlineSeconds, address]);
 
   const { data: quote, isLoading, isFetching, error } = useQuote(request);
 
@@ -54,7 +70,10 @@ export default function App() {
           </div>
           <span className="font-semibold">Meta-DEX Aggregator</span>
         </div>
-        <WalletConnect />
+        <div className="flex items-center gap-2">
+          <ChainSelect value={chainId} onChange={handleChainChange} />
+          <WalletConnect />
+        </div>
       </header>
 
       <main className="mx-auto max-w-5xl space-y-4 px-4 pb-16">
@@ -64,6 +83,7 @@ export default function App() {
           <section className="flex flex-col">
             <SwapForm
               className="flex-1"
+              chainId={chainId}
               tokenIn={tokenIn}
               tokenOut={tokenOut}
               amount={amount}
@@ -78,7 +98,7 @@ export default function App() {
               onSlippageChange={setSlippageBps}
               onDeadlineChange={setDeadlineSeconds}
             />
-            <SwapButton request={request} quote={quote} tokenIn={tokenIn} />
+            <SwapButton chainId={chainId} request={request} quote={quote} tokenIn={tokenIn} />
           </section>
 
           {/* Right: best-execution card (winner only) */}
