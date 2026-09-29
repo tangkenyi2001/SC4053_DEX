@@ -55,8 +55,9 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [x] OKX approve-spender cache keyed by `chain_id` (was a single instance slot).
 - [x] `Settings.router_address_for(chain_id)` — resolves the custody/sender router per chain;
   non-default chains fall back to the taker until their router is deployed.
-- [ ] Per-chain deployed `AggregatorRouter` addresses + per-chain approved-target allowlist
-  (deferred to Phase 5 / M2 "default approved targets per chain").
+- [x] Per-chain approved-target allowlist registry (`script/ApprovedTargets.sol`) + deploy script
+  that applies it by `block.chainid` (Phase 5). Actual per-chain deployment (broadcast) is a manual
+  step (needs a funded deployer key).
 - [x] **Frontend multi-chain (Phase 2):** chain selector (`ChainSelect`), wagmi chains
   `[mainnet, arbitrum, base, bsc]`, per-chain token lists (curated + LI.FI + paste-address),
   per-chain router map (`lib/chains.routerAddressFor`), `VITE_CHAIN_ID` now consumed
@@ -71,8 +72,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [x] Unit tests (happy path, reverts, fee, access control, reentrancy)
 - [x] Mainnet-fork execution test (real Uniswap V2 calldata)
 - [ ] Run Slither / static analysis on the router; triage findings
-- [ ] Decide fee policy (bps + recipient) and default approved targets per chain
-- [ ] Deploy to a testnet; record address in `.env` / README
+- [x] Default approved targets per chain — `script/ApprovedTargets.sol` (fynd/OKX/0x/Binance/LI.FI
+  settlement + spender addresses, captured live per chain); `Deploy.s.sol` applies them by chain id.
+- [ ] Decide fee policy (bps + recipient) — router supports it (`setFee`), value TBD.
+- [ ] Deploy to a testnet/mainnet per chain and record `VITE_ROUTER_<chainId>` (manual — needs a
+  funded key). Tooling is ready and fork-verified.
 
 ### M3 — Frontend
 - [x] Swap UI, wallet connect, quote card, execute hook
@@ -128,6 +132,21 @@ bridge provider's own calldata (`toAmountMin`), which we surface as `minimum_out
 `BridgeForwarder` contract would add custody + attack surface for a check it cannot perform, so we
 don't build one. Same-chain swaps keep using the router (its invariants hold there); the execution
 path is selected by `from_chain_id == to_chain_id`.
+
+### M7 — Deploy tooling & per-chain allowlist (Phase 5)
+- [x] `script/ApprovedTargets.sol` — per-chain registry of the exact settlement `target` +
+  allowance `spender` each swap provider returns (fynd / OKX / 0x / Binance / LI.FI same-chain),
+  captured live from the running backend on 2026-09-30, EIP-55 checksummed.
+- [x] `Deploy.s.sol` deploys `AggregatorRouter` and allowlists that chain's targets automatically
+  (selected by `block.chainid`); one command per chain.
+- [x] `test/DeployApprovals.t.sol` — every supported chain has a non-empty, zero-free target set
+  that approves on a fresh router; unlisted addresses stay disallowed; unsupported chain is empty.
+- [x] **Fork dry-run passed** against live mainnet state (keyless public RPC): deploy → allowlist →
+  execute a real Uniswap V2 WETH→DAI swap through the router, output ≥ minOut, user paid out
+  (`test/fork/ForkExecution.t.sol`). Contracts: **11 tests** (10 + 1 fork).
+- [x] `.env.example` documents `VITE_ROUTER_<chainId>`; the frontend reads them per chain.
+- [ ] Actual per-chain broadcast + record addresses (manual — needs a funded deployer key).
+- [ ] Slither / static analysis pass on the router; fee policy value.
 
 ---
 
