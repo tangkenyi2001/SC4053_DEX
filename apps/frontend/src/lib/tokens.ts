@@ -60,6 +60,17 @@ export function defaultPair(chainId: number): [TokenInfo, TokenInfo] {
   return [list[0], list[1]];
 }
 
+/** Curated token on a chain by symbol (e.g. the same stable across chains for a bridge default). */
+export function tokenBySymbol(chainId: number, symbol: string): TokenInfo | undefined {
+  return tokensForChain(chainId).find((t) => t.symbol === symbol);
+}
+
+/** A sensible bridge default token for a chain (USDC if present, else the first stable). */
+export function defaultBridgeToken(chainId: number): TokenInfo {
+  const list = tokensForChain(chainId);
+  return list.find((t) => t.symbol === "USDC") ?? list.find((t) => t.symbol === "USDT") ?? list[1] ?? list[0];
+}
+
 // Back-compat alias (mainnet list). Prefer tokensForChain / useTokenList.
 export const COMMON_TOKENS = TOKENS_BY_CHAIN[mainnet.id];
 

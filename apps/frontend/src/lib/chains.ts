@@ -56,3 +56,18 @@ export function routerAddressFor(chainId: number): `0x${string}` | undefined {
   const raw = RAW_ROUTERS[chainId];
   return raw && isAddress(raw) ? (raw as `0x${string}`) : undefined;
 }
+
+// Bridges execute directly against the provider's own contract (no router), so we lose the router's
+// on-chain target allowlist. We re-add it off-chain: only sign a bridge tx whose target is a pinned,
+// known contract. LI.FI's diamond is deployed at the same address on every chain (deterministic).
+export const LIFI_DIAMOND = "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE";
+
+/** Whether a bridge tx target is a recognized, trusted contract we're willing to sign against. */
+export function isTrustedBridgeTarget(address?: string): boolean {
+  return Boolean(address) && address!.toLowerCase() === LIFI_DIAMOND.toLowerCase();
+}
+
+/** LI.FI cross-chain status page for a source tx (tracks the destination leg). */
+export function lifiScanUrl(hash: string): string {
+  return `https://scan.li.fi/tx/${hash}`;
+}
