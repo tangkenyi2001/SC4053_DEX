@@ -19,7 +19,7 @@ LI.FI) and our internal Tycho router \texttt{fynd} as quote sources queried in p
 candidate is ranked by \emph{net output}, output minus gas, not gross, and the best one is returned
 with a transaction ready for the user to sign and settle on-chain through our own router.
 
-The whole system follows one rule: routing is done off-chain, and the contract
+Routing is done off-chain, and the contract
 only settles. Building an on-chain indexer and split-route solver would be large and hard to audit,
 so we delegate routing to the providers and keep the contract minimal. Two other rules hold
 throughout: all token amounts are handled as integers in smallest units (no floats), and ranking is
