@@ -35,7 +35,9 @@ authored on its own initiative: it was never wired into the solver and imported 
 surface and confusion for no benefit, and we deleted it as dead code. We also dropped the 1inch
 provider to keep the source roster to ones we could verify live, rather than carrying a source we
 could not exercise. In general, we preferred the smaller version of what the AI produced, cutting
-unused abstraction and configuration so the codebase stayed something we could audit by hand.
+unused abstraction and configuration on the principle that the best code is no code: every line we
+did not keep is a line that cannot carry a bug, and a smaller codebase stayed something we could
+audit by hand.
 
 \noindent Finally, we raised the engineering baseline: line-coverage tooling on all three stacks, a
 consolidated report, per-chain deploy tooling, and fork tests proving real settlement, so future
