@@ -19,7 +19,9 @@ delta and enforce minOut; reset approval; refund unspent input;
 pay the user.
 \end{lstlisting}
 
-Review then caught bugs the AI missed (e.g. native ETH not refunded, Log~\#1), which we fixed with
-short corrective prompts that named the symptom, the mechanism, and a required regression test.
-Prompts giving only a symptom (``fix the bug'') tended to produce plausible-looking non-fixes, a
-pattern revisited in Chapter~\ref{ch:lessons}.
+Passing the tests was not the end of it: our own test suite had blind spots, so the code could pass
+every written test and still be wrong (e.g. native ETH not refunded, Log~\#1, which no test
+covered). Human review caught these, and each fix was locked in with a new regression test through a
+short corrective prompt naming the symptom and the mechanism. Prompts giving only a symptom
+(``fix the bug'') tended to produce plausible-looking non-fixes, a pattern revisited in
+Chapter~\ref{ch:lessons}.
