@@ -14,10 +14,11 @@ import { cn } from "@/lib/utils";
 // otherwise the wallet's affordability check (gasLimit × maxFeePerGas + value > balance) fails and
 // the tx is rejected/cancelled. We price the reserve against maxFeePerGas (NOT the base gas price —
 // the wallet pays up to maxFee, ≈2× base + tip) and a generous unit budget that covers the wallet's
-// gas-limit buffer (router swaps estimate ~300k; 2M leaves ample headroom). Gas is cheap on L2s, so
-// over-reserving costs the user a negligible amount. ERC-20 inputs pay gas from the separate native
-// balance, so they use the full token balance.
-const NATIVE_GAS_RESERVE_UNITS = 2_000_000n;
+// gas-limit buffer. Measured executeSwap gas: Arbitrum ~300k, Ethereum ~270k, BSC ~800k, Base ~1.25M
+// (OKX routes there are heavier) — so 3M units clears even Base + a 1.5× wallet buffer. Gas is cheap
+// on L2s, so over-reserving costs the user a negligible amount. ERC-20 inputs pay gas from the
+// separate native balance, so they use the full token balance.
+const NATIVE_GAS_RESERVE_UNITS = 3_000_000n;
 
 interface Props {
   chainId: number;
@@ -68,10 +69,14 @@ export function SwapForm(props: Props) {
     if (!balance) return "";
     let spendable = balance.value;
     if (isNativeToken(tokenIn.address)) {
-      // Price against maxFeePerGas (what the wallet may actually pay), falling back to gasPrice, then
-      // to a 5% reserve if fees haven't loaded — so Max never hands over the whole native balance.
-      const feePerGas = fees?.maxFeePerGas ?? fees?.gasPrice;
-      const reserve = feePerGas ? feePerGas * NATIVE_GAS_RESERVE_UNITS : balance.value / 20n;
+      // Price against the LARGER of maxFeePerGas (EIP-1559 chains) and gasPrice (legacy chains like
+      // BSC, where the wallet may send a legacy tx priced by gasPrice) — whichever the wallet could
+      // actually charge. Fall back to a 5% reserve if fees haven't loaded, so Max never hands over
+      // the whole native balance.
+      const maxFee = fees?.maxFeePerGas ?? 0n;
+      const gp = fees?.gasPrice ?? 0n;
+      const feePerGas = maxFee > gp ? maxFee : gp;
+      const reserve = feePerGas > 0n ? feePerGas * NATIVE_GAS_RESERVE_UNITS : balance.value / 20n;
       spendable = spendable > reserve ? spendable - reserve : 0n;
     }
     return formatUnits(spendable, balance.decimals);

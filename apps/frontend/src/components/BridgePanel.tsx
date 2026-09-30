@@ -28,7 +28,7 @@ const PREVIEW_TAKER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 // Native-asset gas reserve for "Max" (see SwapForm): bridging via the router costs gas paid in the
 // native asset, so Max on ETH/BNB must leave headroom (gasLimit × maxFeePerGas) behind rather than
 // sending the whole balance. Priced against maxFeePerGas with a generous unit budget.
-const NATIVE_GAS_RESERVE_UNITS = 2_000_000n;
+const NATIVE_GAS_RESERVE_UNITS = 3_000_000n;
 
 function otherChain(exclude: number): number {
   return (SUPPORTED_CHAINS.find((c) => c.id !== exclude) ?? SUPPORTED_CHAINS[0]).id;
@@ -58,8 +58,11 @@ export function BridgePanel() {
     if (!balance) return "";
     let spendable = balance.value;
     if (isNativeToken(tokenIn.address)) {
-      const feePerGas = fees?.maxFeePerGas ?? fees?.gasPrice;
-      const reserve = feePerGas ? feePerGas * NATIVE_GAS_RESERVE_UNITS : balance.value / 20n;
+      // Larger of maxFeePerGas (EIP-1559) and gasPrice (legacy, e.g. BSC) — see SwapForm.
+      const maxFee = fees?.maxFeePerGas ?? 0n;
+      const gp = fees?.gasPrice ?? 0n;
+      const feePerGas = maxFee > gp ? maxFee : gp;
+      const reserve = feePerGas > 0n ? feePerGas * NATIVE_GAS_RESERVE_UNITS : balance.value / 20n;
       spendable = spendable > reserve ? spendable - reserve : 0n;
     }
     return formatUnits(spendable, balance.decimals);
