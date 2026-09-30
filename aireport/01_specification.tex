@@ -4,7 +4,7 @@
 % BEFORE engaging AI tools.
 
 \section{Problem statement}
-Liquidity on Ethereum is fragmented across many venues --- constant-product, concentrated-liquidity,
+Liquidity on Ethereum is fragmented across many venues: constant-product, concentrated-liquidity,
 and stable-swap pools, and increasingly proprietary AMMs (propAMMs). The same pair trades in several
 at once, so swapping on one pool means accepting avoidable price impact, and existing aggregators
 typically show only a final quote, not the path. The project, fixed \emph{before} any AI tooling,
@@ -23,7 +23,7 @@ wallet, approval, and tx status; \textbf{execution} through an atomic router wit
 protection; and \textbf{testing} via unit tests for routing math and fork tests against mainnet.
 
 \section{The key scoping decision and the one architectural rule}
-The most consequential decision --- made by the team before implementation --- was \emph{how} to
+The most consequential decision, made by the team before implementation, was \emph{how} to
 obtain routing quality. Building an on-chain indexer, token graph, and split-route solver is large,
 high-risk, and produces exactly the complex fund-handling code that is hardest to audit. The team
 therefore adopted a \textbf{meta-aggregator} architecture, the \textbf{Alpha Force Aggregator},
@@ -37,7 +37,7 @@ The backend races providers, ranks by net output,
 \(\text{net} = \text{amount\_out} - \text{gas\_cost\_in\_token\_out}\) (both in the output token's
 smallest units), and returns the winner's \texttt{targetContract} plus pre-built \texttt{calldata}.
 \texttt{AggregatorRouter} takes custody, forwards the calldata to an \emph{allowlisted} target, and
-enforces \texttt{minOut}/\texttt{deadline}/reentrancy guards --- but does no routing of its own.
+enforces \texttt{minOut}/\texttt{deadline}/reentrancy guards, but does no routing of its own.
 
 \noindent Two invariants were mandated up front: \textbf{integer amounts only} (smallest units
 everywhere; no float token math) and \textbf{ranking always by net, never gross output}. Scope later
