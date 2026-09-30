@@ -1,6 +1,6 @@
 import { ArrowDownUp, Settings2, Wallet } from "lucide-react";
 import { formatUnits } from "viem";
-import { useGasPrice } from "wagmi";
+import { useEstimateFeesPerGas } from "wagmi";
 import { TokenSelect, type TokenInfo } from "@/components/TokenSelect";
 import { ChainSelect } from "@/components/ChainSelect";
 import { SettingsPopover } from "@/components/SettingsPopover";
@@ -11,10 +11,13 @@ import { formatAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // When paying with the native asset (ETH/BNB), "Max" must leave enough behind to pay for gas —
-// otherwise the swap tx has no gas headroom and the wallet rejects it. We reserve a generous gas
-// budget (router swaps run ~200–300k; this leaves comfortable margin for L1 fee spikes) priced at
-// the current gas price. ERC-20 inputs pay gas from the native balance, so they use the full balance.
-const NATIVE_GAS_RESERVE_UNITS = 500_000n;
+// otherwise the wallet's affordability check (gasLimit × maxFeePerGas + value > balance) fails and
+// the tx is rejected/cancelled. We price the reserve against maxFeePerGas (NOT the base gas price —
+// the wallet pays up to maxFee, ≈2× base + tip) and a generous unit budget that covers the wallet's
+// gas-limit buffer (router swaps estimate ~300k; 2M leaves ample headroom). Gas is cheap on L2s, so
+// over-reserving costs the user a negligible amount. ERC-20 inputs pay gas from the separate native
+// balance, so they use the full token balance.
+const NATIVE_GAS_RESERVE_UNITS = 2_000_000n;
 
 interface Props {
   chainId: number;
@@ -56,7 +59,7 @@ export function SwapForm(props: Props) {
   } = props;
 
   const balance = useTokenBalance(tokenIn.address);
-  const { data: gasPrice } = useGasPrice({ chainId });
+  const { data: fees } = useEstimateFeesPerGas({ chainId });
   const receive =
     expectedOutput !== undefined ? formatAmount(expectedOutput, tokenOut.decimals) : "";
 
@@ -65,9 +68,10 @@ export function SwapForm(props: Props) {
     if (!balance) return "";
     let spendable = balance.value;
     if (isNativeToken(tokenIn.address)) {
-      // Fall back to a small percentage reserve if the gas price hasn't loaded yet, so Max never
-      // hands over the entire native balance (which would leave nothing for gas).
-      const reserve = gasPrice ? gasPrice * NATIVE_GAS_RESERVE_UNITS : balance.value / 100n;
+      // Price against maxFeePerGas (what the wallet may actually pay), falling back to gasPrice, then
+      // to a 5% reserve if fees haven't loaded — so Max never hands over the whole native balance.
+      const feePerGas = fees?.maxFeePerGas ?? fees?.gasPrice;
+      const reserve = feePerGas ? feePerGas * NATIVE_GAS_RESERVE_UNITS : balance.value / 20n;
       spendable = spendable > reserve ? spendable - reserve : 0n;
     }
     return formatUnits(spendable, balance.decimals);
