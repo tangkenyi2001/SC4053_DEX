@@ -31,9 +31,11 @@ We validated the code in the four ways.
         intended deadline check, and by-design native payout \texttt{call}s) are triaged in the
         backlog.
   \item[Manual code review.] Because AI code that passes its own tests is not validated code, we read
-        every diff line by line, focusing on the contract and the value/gas math. This is what caught
-        most of the bugs in Chapter~\ref{ch:problems}, and each one was then locked in with a named
-        regression test.
+        every diff line by line, focusing on the contract and the value/gas math. Reading the code
+        this way did two things for us: it kept us up to date with what the AI had actually
+        implemented, so we always understood the current state of the codebase and could prompt it
+        accurately, and it caught most of the bugs in Chapter~\ref{ch:problems}. Each bug found this
+        way was then locked in with a named regression test.
 \end{description}
 
 \section{Coverage results}
