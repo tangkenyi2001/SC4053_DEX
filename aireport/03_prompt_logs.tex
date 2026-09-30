@@ -2,12 +2,16 @@
 \label{ch:prompts}
 % Formal spec files + representative prompt chains / iterations / context.
 
-Requirements were communicated through the durable spec files of Chapter~\ref{ch:methodology}, not
-one-off prompts. \texttt{CLAUDE.md}, read at the start of every session and versioned with the
-code, acted as a system prompt keeping each session consistent with the same design intent, so a
-task prompt could be as short as ``\emph{implement M2 in the backlog}''. The examples below show the
-two patterns that worked best: a \emph{scaffolding} prompt grounded in the spec, and a
-\emph{corrective} prompt after review caught a flaw.
+Requirements were communicated through the spec files of Chapter~\ref{ch:methodology}, not one-off
+prompts. \texttt{CLAUDE.md} was loaded at the start of every session, so each session already had
+the design in context and a task prompt could be as short as ``\emph{implement M2 in the
+backlog}''. Every prompt ran with the same three things in the context window: \texttt{CLAUDE.md}
+(loaded automatically), the specific spec or backlog item we pointed at, and the current code or
+diff under review.
+
+A feature was usually a short chain of prompts rather than one: a \emph{scaffolding} prompt grounded
+in the spec, then a \emph{corrective} prompt once review caught a flaw. The example below shows one
+such chain.
 
 \begin{lstlisting}[caption={Scaffolding prompt (contract).}]
 Implement AggregatorRouter per CLAUDE.md. It must NOT contain any routing.
