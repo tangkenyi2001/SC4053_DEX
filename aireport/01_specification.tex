@@ -13,16 +13,16 @@ additional sources, and improves \emph{net output (after gas)} over a single-poo
 presenting the result transparently.
 
 \section{Core requirements}
-Before using AI, we fixed what the system had to do. Given a token pair and an input amount, it
+Given a token pair and an input amount, the system
 finds a good route across Ethereum liquidity, treating external aggregators (OKX, 0x, Binance,
 LI.FI) and our internal Tycho router \texttt{fynd} as quote sources queried in parallel. Every
 candidate is ranked by \emph{net output}, output minus gas, not gross, and the best one is returned
 with a transaction ready for the user to sign and settle on-chain through our own router.
 
-The whole system follows one rule we decided up front: routing is done off-chain, and the contract
+The whole system follows one rule: routing is done off-chain, and the contract
 only settles. Building an on-chain indexer and split-route solver would be large and hard to audit,
-so we delegate routing to the providers and keep the contract minimal. Two other rules were fixed
-early: all token amounts are handled as integers in smallest units (no floats), and ranking is
+so we delegate routing to the providers and keep the contract minimal. Two other rules hold
+throughout: all token amounts are handled as integers in smallest units (no floats), and ranking is
 always by net output, never gross. Scope later grew to multiple chains (Ethereum, Arbitrum, Base,
 BSC) and a bridge mode (Chapter~\ref{ch:improvements}).
 
