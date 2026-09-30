@@ -1,8 +1,26 @@
 import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SUPPORTED_CHAINS, chainById } from "@/lib/chains";
+import { SUPPORTED_CHAINS, chainById, type ChainInfo } from "@/lib/chains";
 import { cn } from "@/lib/utils";
+
+/** Chain icon: real logo, falling back to the chain's color dot if the image fails. */
+function ChainIcon({ chain, size }: { chain?: ChainInfo; size: number }) {
+  const [failed, setFailed] = useState(false);
+  const style = { width: size, height: size };
+  if (!chain || failed || !chain.logoURI) {
+    return <span className="rounded-full" style={{ ...style, background: chain?.color ?? "#888" }} />;
+  }
+  return (
+    <img
+      src={chain.logoURI}
+      alt=""
+      className="rounded-full object-cover"
+      style={style}
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 interface Props {
   value: number; // selected chainId
@@ -21,7 +39,7 @@ export function ChainSelect({ value, onChange }: Props) {
           type="button"
           className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="size-2.5 rounded-full" style={{ background: active?.color ?? "#888" }} />
+          <ChainIcon chain={active} size={18} />
           {active?.name ?? "Select chain"}
           <ChevronDown className="size-4 text-muted-foreground" />
         </button>
@@ -43,7 +61,7 @@ export function ChainSelect({ value, onChange }: Props) {
                     isActive && "bg-accent",
                   )}
                 >
-                  <span className="size-3 rounded-full" style={{ background: c.color }} />
+                  <ChainIcon chain={c} size={22} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{c.name}</span>
                     <span className="block text-xs text-muted-foreground">

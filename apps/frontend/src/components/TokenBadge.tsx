@@ -5,14 +5,17 @@ import { colorFor, logoFor, symbolFor } from "@/lib/tokens";
 interface Props {
   address?: string;
   symbol?: string;
+  /** Explicit logo (e.g. from a TokenInfo's logoURI, incl. the LI.FI wide list). Preferred over the
+   *  curated-registry lookup so any listed token shows its real icon, not just a monogram. */
+  logoURI?: string;
   size?: number;
   className?: string;
 }
 
 /** Token avatar: real logo when available, colored monogram as a fallback. */
-export function TokenBadge({ address, symbol, size = 24, className }: Props) {
+export function TokenBadge({ address, symbol, logoURI, size = 24, className }: Props) {
   const label = symbol ?? symbolFor(address);
-  const logo = logoFor(address);
+  const logo = logoURI ?? logoFor(address);
   const [failed, setFailed] = useState(false);
   const showLogo = logo && !failed;
 

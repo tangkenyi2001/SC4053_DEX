@@ -9,14 +9,17 @@ export interface ChainInfo {
   name: string; // display name, e.g. "Ethereum"
   nativeSymbol: string; // gas token, e.g. "ETH" / "BNB"
   explorer: string; // block explorer base URL, no trailing slash
-  color: string; // accent for the chain pill / badge
+  color: string; // accent / fallback for the chain pill / badge
+  logoURI: string; // chain icon (falls back to the color dot if it fails to load)
 }
 
+const CHAIN_ICON = "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/chains";
+
 export const SUPPORTED_CHAINS: ChainInfo[] = [
-  { id: mainnet.id, name: "Ethereum", nativeSymbol: "ETH", explorer: "https://etherscan.io", color: "#627eea" },
-  { id: arbitrum.id, name: "Arbitrum", nativeSymbol: "ETH", explorer: "https://arbiscan.io", color: "#2d5cf6" },
-  { id: base.id, name: "Base", nativeSymbol: "ETH", explorer: "https://basescan.org", color: "#0052ff" },
-  { id: bsc.id, name: "BNB Chain", nativeSymbol: "BNB", explorer: "https://bscscan.com", color: "#f0b90b" },
+  { id: mainnet.id, name: "Ethereum", nativeSymbol: "ETH", explorer: "https://etherscan.io", color: "#627eea", logoURI: `${CHAIN_ICON}/ethereum.svg` },
+  { id: arbitrum.id, name: "Arbitrum", nativeSymbol: "ETH", explorer: "https://arbiscan.io", color: "#2d5cf6", logoURI: `${CHAIN_ICON}/arbitrum.svg` },
+  { id: base.id, name: "Base", nativeSymbol: "ETH", explorer: "https://basescan.org", color: "#0052ff", logoURI: `${CHAIN_ICON}/base.svg` },
+  { id: bsc.id, name: "BNB Chain", nativeSymbol: "BNB", explorer: "https://bscscan.com", color: "#f0b90b", logoURI: `${CHAIN_ICON}/bsc.svg` },
 ];
 
 export const CHAINS_BY_ID: Record<number, ChainInfo> = Object.fromEntries(

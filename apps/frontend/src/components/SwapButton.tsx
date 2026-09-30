@@ -14,9 +14,11 @@ interface Props {
   request: QuoteRequest | null;
   quote: QuoteResponse | undefined;
   tokenIn: TokenInfo;
+  selectedProvider?: string; // route the user picked (undefined = best/winner)
+  slippageBps: number;
 }
 
-export function SwapButton({ chainId, request, quote, tokenIn }: Props) {
+export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider, slippageBps }: Props) {
   const { isConnected } = useAccount();
   const { connect, connectors } = useConnect();
   const connectedChainId = useChainId();
@@ -86,8 +88,11 @@ export function SwapButton({ chainId, request, quote, tokenIn }: Props) {
 
   async function onSwap() {
     if (!request || !quote) return;
+    // Execute the route the user picked (or the best), with its own minOut for the shown slippage.
+    const chosen = quote.candidates.find((c) => c.provider === selectedProvider) ?? quote.winner;
+    const minOut = (BigInt(chosen.amount_out) * BigInt(10_000 - slippageBps)) / 10_000n;
     try {
-      const hash = await execute(request, quote);
+      const hash = await execute(request, chosen, minOut, quote.deadline);
       setTxHash(hash);
     } catch (e) {
       toast.error(humanizeSwapError(e));

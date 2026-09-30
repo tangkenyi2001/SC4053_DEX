@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { parseUnits } from "viem";
 import { useAccount, useSwitchChain } from "wagmi";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
@@ -28,6 +28,13 @@ export default function App() {
   const [amount, setAmount] = useState("");
   const [slippageBps, setSlippageBps] = useState(50);
   const [deadlineSeconds, setDeadlineSeconds] = useState(600);
+  // Route the user picked in the panel (undefined = execute the best/winner).
+  const [selectedProvider, setSelectedProvider] = useState<string>();
+
+  // A new pair/chain means a different candidate set — drop any stale route pick.
+  useEffect(() => {
+    setSelectedProvider(undefined);
+  }, [tokenIn.address, tokenOut.address, chainId]);
 
   function handleChainChange(next: number) {
     if (next === chainId) return;
@@ -60,6 +67,13 @@ export default function App() {
   }, [amount, tokenIn, tokenOut, chainId, slippageBps, deadlineSeconds, address]);
 
   const { data: quote, isLoading, isFetching, error } = useQuote(request);
+
+  // Output shown in the form follows the chosen route (winner unless the user picked another).
+  const chosenOutput = useMemo(() => {
+    if (!quote) return undefined;
+    return quote.candidates.find((c) => c.provider === selectedProvider)?.amount_out
+      ?? quote.expected_output;
+  }, [quote, selectedProvider]);
 
   function flip() {
     setTokenIn(tokenOut);
@@ -97,7 +111,7 @@ export default function App() {
               tokenIn={tokenIn}
               tokenOut={tokenOut}
               amount={amount}
-              expectedOutput={quote?.expected_output}
+              expectedOutput={chosenOutput}
               isQuoting={isLoading}
               slippageBps={slippageBps}
               deadlineSeconds={deadlineSeconds}
@@ -108,7 +122,14 @@ export default function App() {
               onSlippageChange={setSlippageBps}
               onDeadlineChange={setDeadlineSeconds}
             />
-            <SwapButton chainId={chainId} request={request} quote={quote} tokenIn={tokenIn} />
+            <SwapButton
+              chainId={chainId}
+              request={request}
+              quote={quote}
+              tokenIn={tokenIn}
+              selectedProvider={selectedProvider}
+              slippageBps={slippageBps}
+            />
           </section>
 
           {/* Right: best-execution card (winner only) */}
@@ -125,6 +146,9 @@ export default function App() {
                 tokenOut={tokenOut}
                 amountIn={request?.amount_in ?? "0"}
                 isUpdating={isFetching}
+                selectedProvider={selectedProvider}
+                onSelect={setSelectedProvider}
+                slippageBps={slippageBps}
               />
             ) : isLoading ? (
               <PanelMessage>

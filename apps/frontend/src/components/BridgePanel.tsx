@@ -11,6 +11,7 @@ import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { SUPPORTED_CHAINS, chainName } from "@/lib/chains";
 import { humanizeQuoteError } from "@/lib/errors";
 import { formatAmount } from "@/lib/format";
+import { providerLabel } from "@/lib/providers";
 import { defaultBridgeToken, type TokenInfo } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 import type { BridgeRequest } from "@/types/quote";
@@ -201,7 +202,7 @@ export function BridgePanel() {
           </Panel>
         ) : quote ? (
           <BridgeDetails
-            tool={quote.winner.tool ?? quote.winner.provider}
+            tool={quote.winner.tool ?? providerLabel(quote.winner.provider)}
             output={received}
             floor={formatAmount(quote.minimum_output, tokenOut.decimals)}
             symbol={tokenOut.symbol}
