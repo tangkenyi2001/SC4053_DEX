@@ -61,8 +61,16 @@ Here we dive into the three most severe issues.
         accrued to the router, recoverable only by the owner.
   \item[Fix] Snapshot \texttt{nativeBefore = balance - msg.value}; after the call, when
         \texttt{tokenOut != NATIVE}, refund \texttt{balance - nativeBefore} to the caller.
-  \item[Evidence] \texttt{test\_NativeIn\_Refunds\allowbreak Unforwarded\allowbreak And\allowbreak Provider\allowbreak Refund}: user net-spends only the ETH consumed; router ends at 0.
+  \item[Evidence] \texttt{test\_NativeIn\_RefundsUnforwardedAndProviderRefund} funds a native-in swap
+        whose target both under-forwards \texttt{msg.value} and sends ETH back, then asserts the user
+        net-spends only the ETH the provider consumed and the router ends at a \emph{zero} balance.
+        The Foundry regression passes (Listing~\ref{lst:ev-native}).
 \end{description}
+\begin{lstlisting}[caption={Passing regression for the native-refund fix (\texttt{forge test -vv}, 2026-09-30).},label={lst:ev-native}]
+Ran 1 test for test/AggregatorRouterHardening.t.sol:AggregatorRouterHardeningTest
+[PASS] test_NativeIn_RefundsUnforwardedAndProviderRefund() (gas: 243492)
+Suite result: ok. 1 passed; 0 failed; 0 skipped
+\end{lstlisting}
 
 \subsection*{Major issue 2: approval-drain with a single point of failure (Log \#14)}
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
