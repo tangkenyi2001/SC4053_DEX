@@ -7,34 +7,39 @@
  * HSL channels only (no hsl() wrapper) so Tailwind can apply opacity modifiers.
  */
 @layer base {
+  /*
+   * Candidate 2 — "Electric" theme (Cash App-inspired): a bright electric-violet page canvas
+   * (painted on <body>) with clean WHITE cards and near-black text, and a single green accent.
+   * Deliberately few colours — violet canvas + white + near-black + green. Light card scheme.
+   */
   :root {
-    --background: 222 24% 7%;
-    --foreground: 220 20% 92%;
+    --background: 250 30% 95%;
+    --foreground: 250 25% 12%;
 
-    --card: 222 22% 10%;
-    --card-foreground: 220 20% 92%;
+    --card: 0 0% 100%;
+    --card-foreground: 250 25% 12%;
 
-    --muted: 222 16% 16%;
-    --muted-foreground: 220 12% 62%;
+    --muted: 250 20% 93%;
+    --muted-foreground: 250 8% 45%;
 
-    --primary: 227 100% 71%;
-    --primary-foreground: 226 60% 12%;
+    --primary: 145 88% 40%;
+    --primary-foreground: 150 90% 7%;
 
-    --secondary: 222 16% 16%;
-    --secondary-foreground: 220 20% 92%;
+    --secondary: 250 20% 93%;
+    --secondary-foreground: 250 25% 12%;
 
-    --accent: 222 18% 18%;
-    --accent-foreground: 220 20% 92%;
+    --accent: 250 20% 88%;
+    --accent-foreground: 250 25% 12%;
 
-    --destructive: 0 72% 62%;
+    --destructive: 350 80% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 152 58% 50%;
-    --success-foreground: 152 80% 8%;
+    --success: 145 84% 36%;
+    --success-foreground: 0 0% 100%;
 
-    --border: 222 16% 20%;
-    --input: 222 16% 20%;
-    --ring: 227 100% 71%;
+    --border: 250 16% 87%;
+    --input: 250 16% 87%;
+    --ring: 145 88% 42%;
 
     --radius: 0.9rem;
   }
@@ -50,8 +55,18 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply text-foreground antialiased;
     font-feature-settings: "tnum" 1; /* tabular numbers for amounts */
+    /* Vivid electric canvas: violet base with bold green (top-right), magenta (bottom-left) and a
+       violet highlight (bottom) glows — high visibility for a "pop" that reads through. White cards
+       sit on top, so data stays legible. Fixed so it doesn't scroll. */
+    background-color: hsl(252 90% 58%);
+    background-image:
+      radial-gradient(1100px 780px at 100% -5%, hsl(145 100% 55% / 0.6), transparent 58%),
+      radial-gradient(1000px 760px at 0% 105%, hsl(320 100% 60% / 0.5), transparent 58%),
+      radial-gradient(950px 720px at 55% 120%, hsl(268 100% 66% / 0.45), transparent 60%);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
   }
   /* Tabular, aligned numerals wherever we render token amounts. */
   .tabular {

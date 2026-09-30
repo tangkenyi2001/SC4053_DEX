@@ -2,6 +2,7 @@ import { ArrowDownUp, Settings2, Wallet } from "lucide-react";
 import { formatUnits } from "viem";
 import { useGasPrice } from "wagmi";
 import { TokenSelect, type TokenInfo } from "@/components/TokenSelect";
+import { ChainSelect } from "@/components/ChainSelect";
 import { SettingsPopover } from "@/components/SettingsPopover";
 import { SettingChip } from "@/components/SettingChip";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
@@ -25,6 +26,7 @@ interface Props {
   slippageBps: number;
   deadlineSeconds: number;
   className?: string;
+  onChainChange: (chainId: number) => void;
   onAmountChange: (v: string) => void;
   onTokenInChange: (t: TokenInfo) => void;
   onTokenOutChange: (t: TokenInfo) => void;
@@ -49,6 +51,7 @@ export function SwapForm(props: Props) {
     onFlip,
     onSlippageChange,
     onDeadlineChange,
+    onChainChange,
     className,
   } = props;
 
@@ -92,22 +95,25 @@ export function SwapForm(props: Props) {
     <div className={cn("flex flex-col rounded-2xl border border-border bg-card p-5 shadow-sm", className)}>
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">Swap</h2>
-        <SettingsPopover
-          slippageBps={slippageBps}
-          deadlineSeconds={deadlineSeconds}
-          onSlippageChange={onSlippageChange}
-          onDeadlineChange={onDeadlineChange}
-          trigger={
-            <button
-              type="button"
-              aria-label="Swap settings"
-              title="Settings"
-              className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Settings2 className="size-4" />
-            </button>
-          }
-        />
+        <div className="flex items-center gap-2">
+          <ChainSelect value={chainId} onChange={onChainChange} />
+          <SettingsPopover
+            slippageBps={slippageBps}
+            deadlineSeconds={deadlineSeconds}
+            onSlippageChange={onSlippageChange}
+            onDeadlineChange={onDeadlineChange}
+            trigger={
+              <button
+                type="button"
+                aria-label="Swap settings"
+                title="Settings"
+                className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Settings2 className="size-4" />
+              </button>
+            }
+          />
+        </div>
       </div>
 
       {/* input group */}
@@ -185,7 +191,7 @@ export function SwapForm(props: Props) {
 
       {/* Trade details — anchored to the bottom so the card fills its height with real info
           instead of an empty gap. Always rendered ("—" until quoted) to keep the height stable. */}
-      <dl className="mt-auto space-y-2 border-t border-border pt-5 text-sm">
+      <dl className="mt-auto space-y-2 pt-5 text-sm">
         <DetailRow label="Rate" value={rateText} muted={!quoted} />
         <DetailRow label="Minimum received" value={minReceivedText} muted={!quoted} />
         {/* These two are editable: the chip opens the settings popover for just that field. */}

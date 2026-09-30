@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { parseUnits } from "viem";
 import { useAccount, useChainId, useSwitchChain } from "wagmi";
-import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { WalletConnect } from "@/components/WalletConnect";
-import { ChainSelect } from "@/components/ChainSelect";
 import { SwapForm } from "@/components/SwapForm";
 import { SwapButton } from "@/components/SwapButton";
 import { ProviderPanel } from "@/components/ProviderPanel";
@@ -109,16 +108,13 @@ export default function App() {
   return (
     <div className="min-h-full">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
-        <div className="flex items-center gap-2">
-          <div className="grid size-8 place-items-center rounded-lg bg-primary/15 text-primary">
-            <Sparkles className="size-4" />
+        <div className="flex items-center gap-2.5">
+          <div className="size-12 overflow-hidden rounded-full bg-white shadow-sm">
+            <img src="/logo.jpeg" alt="" className="size-full translate-y-1 object-cover" />
           </div>
-          <span className="font-semibold">Alpha Force DEX</span>
+          <span className="text-xl font-semibold text-white">Alpha Force DEX</span>
         </div>
         <div className="flex items-center gap-2">
-          {mode === "swap" && (
-            <ChainSelect value={chainId} onChange={handleChainChange} />
-          )}
           <WalletConnect />
         </div>
       </header>
@@ -149,6 +145,7 @@ export default function App() {
                   onFlip={flip}
                   onSlippageChange={setSlippageBps}
                   onDeadlineChange={setDeadlineSeconds}
+                  onChainChange={handleChainChange}
                 />
                 <SwapButton
                   chainId={chainId}
