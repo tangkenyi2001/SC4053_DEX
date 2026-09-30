@@ -37,14 +37,9 @@ contract AggregatorRouterTest is Test {
         tokenIn.approve(address(router), type(uint256).max);
     }
 
-    function _params(uint256 minOut, uint256 deadline)
-        internal
-        view
-        returns (AggregatorRouter.SwapParams memory)
-    {
-        bytes memory callData = abi.encodeCall(
-            MockSwapTarget.swap, (address(tokenIn), AMOUNT_IN, address(tokenOut), AMOUNT_OUT)
-        );
+    function _params(uint256 minOut, uint256 deadline) internal view returns (AggregatorRouter.SwapParams memory) {
+        bytes memory callData =
+            abi.encodeCall(MockSwapTarget.swap, (address(tokenIn), AMOUNT_IN, address(tokenOut), AMOUNT_OUT));
         return AggregatorRouter.SwapParams({
             tokenIn: address(tokenIn),
             amountIn: AMOUNT_IN,
@@ -80,18 +75,14 @@ contract AggregatorRouterTest is Test {
     function test_RevertWhen_TargetNotApproved() public {
         router.setTargetApproval(address(target), false);
         vm.prank(user);
-        vm.expectRevert(
-            abi.encodeWithSelector(AggregatorRouter.TargetNotApproved.selector, address(target))
-        );
+        vm.expectRevert(abi.encodeWithSelector(AggregatorRouter.TargetNotApproved.selector, address(target)));
         router.executeSwap(_params(AMOUNT_OUT, block.timestamp + 1));
     }
 
     function test_RevertWhen_InsufficientOutput() public {
         vm.prank(user);
         vm.expectRevert(
-            abi.encodeWithSelector(
-                AggregatorRouter.InsufficientOutput.selector, AMOUNT_OUT, AMOUNT_OUT + 1
-            )
+            abi.encodeWithSelector(AggregatorRouter.InsufficientOutput.selector, AMOUNT_OUT, AMOUNT_OUT + 1)
         );
         router.executeSwap(_params(AMOUNT_OUT + 1, block.timestamp + 1));
     }
@@ -115,7 +106,7 @@ contract AggregatorRouterTest is Test {
     }
 
     function test_SetFee_RejectsAboveCap() public {
-        vm.expectRevert("fee too high");
+        vm.expectRevert(abi.encodeWithSelector(AggregatorRouter.FeeTooHigh.selector, uint16(101), uint16(100)));
         router.setFee(101, feeRecipient);
     }
 
