@@ -11,21 +11,21 @@ the AI at one component at a time and have it fill in the concrete structure (th
 contract interface, adapter classes, and state model) against a design we already understood,
 instead of asking it to invent an architecture we would then have to reverse-engineer.
 
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.42\textwidth]{figures/frontend.png}
   \caption{Frontend tier: quotes from the off-chain backend, transaction via the wallet.}
   \label{fig:frontend}
 \end{figure}
 
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.75\textwidth]{figures/offchain.png}
   \caption{Off-chain engine: adapters race in parallel and the solver ranks by net output.}
   \label{fig:offchain}
 \end{figure}
 
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth]{figures/onchain.png}
   \caption{On-chain settlement: the router forwards allowlisted calldata and enforces \texttt{minOut}
@@ -33,7 +33,7 @@ instead of asking it to invent an architecture we would then have to reverse-eng
   \label{fig:onchain}
 \end{figure}
 
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.82\textwidth]{figures/router-flow.png}
   \caption{The router's two paths: same-chain swap (output measured on-chain) vs.\ cross-chain bridge
