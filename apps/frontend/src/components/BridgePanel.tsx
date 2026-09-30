@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { parseUnits, formatUnits } from "viem";
-import { useAccount } from "wagmi";
+import { useAccount, useGasPrice } from "wagmi";
 import { AlertCircle, ArrowDown, Clock, Loader2, Wallet } from "lucide-react";
 import { ChainSelect } from "@/components/ChainSelect";
 import { TokenSelect } from "@/components/TokenSelect";
@@ -12,7 +12,7 @@ import { SUPPORTED_CHAINS, chainName } from "@/lib/chains";
 import { humanizeQuoteError } from "@/lib/errors";
 import { formatAmount } from "@/lib/format";
 import { providerLabel } from "@/lib/providers";
-import { defaultBridgeToken, type TokenInfo } from "@/lib/tokens";
+import { defaultBridgeToken, isNativeToken, type TokenInfo } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 import type { BridgeRequest } from "@/types/quote";
 
@@ -24,6 +24,10 @@ const TO_DEFAULT = 42161; // Arbitrum
 // output is address-independent, and connecting refetches with the real taker (queryKey includes
 // it) before the button ever offers to execute.
 const PREVIEW_TAKER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+
+// Native-asset gas reserve for "Max" (see SwapForm): bridging via the router costs gas paid in the
+// native asset, so Max on ETH/BNB must leave headroom behind rather than sending the whole balance.
+const NATIVE_GAS_RESERVE_UNITS = 500_000n;
 
 function otherChain(exclude: number): number {
   return (SUPPORTED_CHAINS.find((c) => c.id !== exclude) ?? SUPPORTED_CHAINS[0]).id;
@@ -46,6 +50,18 @@ export function BridgePanel() {
   const [deadlineSeconds, setDeadlineSeconds] = useState(1800);
 
   const balance = useTokenBalance(tokenIn.address, fromChainId);
+  const { data: gasPrice } = useGasPrice({ chainId: fromChainId });
+
+  // Max spendable: full balance for ERC-20; balance minus a native gas reserve for ETH/BNB.
+  function maxAmount(): string {
+    if (!balance) return "";
+    let spendable = balance.value;
+    if (isNativeToken(tokenIn.address)) {
+      const reserve = gasPrice ? gasPrice * NATIVE_GAS_RESERVE_UNITS : balance.value / 100n;
+      spendable = spendable > reserve ? spendable - reserve : 0n;
+    }
+    return formatUnits(spendable, balance.decimals);
+  }
 
   function changeFromChain(next: number) {
     const dest = next === toChainId ? otherChain(next) : toChainId;
@@ -126,7 +142,7 @@ export function BridgePanel() {
                 {balance && (
                   <button
                     type="button"
-                    onClick={() => setAmount(formatUnits(balance.value, balance.decimals))}
+                    onClick={() => setAmount(maxAmount())}
                     className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
                   >
                     <Wallet className="size-3" />
