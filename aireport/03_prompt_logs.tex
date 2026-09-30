@@ -21,7 +21,7 @@ pay the user.
 
 Despite using TDD, our own test suite still had blind spots, so the code could pass
 every written test and still be wrong (e.g. native ETH not refunded, Log~\#1, which no test
-covered). Human review caught these, and each fix was locked in with a new regression test through a
+covered). Human review caught these when we reviewed the code generated, and each fix was locked in with a new regression test through a
 short corrective prompt naming the symptom and the mechanism. We then caught further bugs by
 deliberately improving test coverage afterwards, adding cases for the paths the AI's original tests
 had left out. Prompts giving only a symptom
