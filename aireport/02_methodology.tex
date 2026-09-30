@@ -4,12 +4,7 @@
 % how AI fit into division of labor and decision-making.
 
 \section{Tools used}
-We built the project mainly with \textbf{Claude Code}, Anthropic's command-line AI assistant
-(Claude Opus). Unlike an autocomplete plugin, it reads and edits files across the repo, runs shell
-commands (\texttt{forge}, \texttt{pytest}, \texttt{vitest}), and checks the results, all under our
-review. This helped because one feature (a new chain or provider) often cuts across Solidity
-(Foundry, OpenZeppelin, Slither), Python (FastAPI, \texttt{uv}, \texttt{pytest}), and TypeScript
-(React/Vite, Wagmi/Viem, Vitest) at once.
+We built the project with \textbf{Claude Code}
 
 \section{Specification files}
 Instead of building a custom multi-agent pipeline, we kept a few checked-in spec files that give the
