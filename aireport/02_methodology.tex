@@ -7,7 +7,7 @@
 The project was built primarily with \textbf{Claude Code}, Anthropic's agentic command-line
 assistant (Claude Opus). Unlike an autocomplete plugin, it reads and edits files across the repo,
 runs shell commands (\texttt{forge}/\texttt{pytest}/\texttt{vitest}), inspects results, and
-iterates --- all under human review. This suited a \emph{polyglot monorepo} where one feature (a
+iterates, all under human review. This suited a \emph{polyglot monorepo} where one feature (a
 new chain or provider) cuts across Solidity (Foundry, OpenZeppelin, Slither), Python (FastAPI,
 \texttt{uv}, \texttt{pytest}), and TypeScript (React/Vite, Wagmi/Viem, Vitest) at once.
 
@@ -15,36 +15,36 @@ new chain or provider) cuts across Solidity (Foundry, OpenZeppelin, Slither), Py
 Rather than a bespoke multi-agent pipeline, we invested in checked-in \emph{spec files} that give
 the single agent durable context:
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=1pt]
-  \item[\texttt{CLAUDE.md} --- standing specification.] Loaded automatically each session; states the
+  \item[\texttt{CLAUDE.md}: standing specification.] Loaded automatically each session; states the
         one architectural rule, the net-output formula, the monorepo layout/commands, and the
         non-negotiable conventions (integer amounts; adapters own no timeout and never swallow
         errors; any new router call path keeps the allowlist, \texttt{nonReentrant}, balance-delta
         \texttt{minOut}, and approval reset). This made the design \emph{persistent} across sessions.
-  \item[\texttt{docs/architecture.md} --- living design doc.] Component diagram, adapter pattern,
+  \item[\texttt{docs/architecture.md}: living design doc.] Component diagram, adapter pattern,
         race/ranking strategy, request lifecycle, data model, security surface.
-  \item[\texttt{docs/BACKLOG.md} --- milestones + Problems \& Vulnerability Log.] The audit log in
-        the exact five-column format the assignment requires, updated as each issue was found --- so
+  \item[\texttt{docs/BACKLOG.md}: milestones + Problems \& Vulnerability Log.] The audit log in
+        the exact five-column format the assignment requires, updated as each issue was found, so
         Chapter~\ref{ch:problems} distils a continuous record, not a retrospective reconstruction.
 \end{description}
 
 \section{AI in the division of labour: human-directed, AI-executed, human-reviewed}
 Crucially, AI was engaged \emph{after} the team had done the design work. The high-level
-architecture --- the three tiers, the off-chain/on-chain split, and the diagrams in
-Chapter~\ref{ch:architecture} --- was decided and drawn by hand \emph{before} any AI tooling. The
+architecture (the three tiers, the off-chain/on-chain split, and the diagrams in
+Chapter~\ref{ch:architecture}) was decided and drawn by hand \emph{before} any AI tooling. The
 design was then taken down to the \emph{interface} level: for each unit the team specified the
-function signatures --- parameters, types, and return shape (for example the \texttt{SwapParams}
-struct and the \texttt{NormalizedQuote} fields) --- so the AI filled in bodies against fixed
+function signatures (parameters, types, and return shape, for example the \texttt{SwapParams}
+struct and the \texttt{NormalizedQuote} fields), so the AI filled in bodies against fixed
 contracts rather than inventing APIs. Combined with writing the behaviour-pinning test first, this
 made the workflow effectively \textbf{specification-driven development plus TDD}: interfaces and
 expected behaviour were human-authored, and the LLM generated implementations to satisfy them.
 
 The working loop was disciplined, not hands-off: a member framed a task and pointed the agent at the
 relevant spec; Claude Code implemented across all tiers and ran the suites until green; the team then
-\emph{read every diff line by line} --- especially the contract and the value/gas math --- and
+\emph{read every diff line by line} (especially the contract and the value/gas math) and
 accepted, corrected, or re-prompted, steering the agent back whenever it drifted from the spec or
 optimised only the path it had just written. Architectural decisions (the off-chain/on-chain split,
 provider roster, dropping 1inch, router-mode bridges) stayed with the team; the AI implemented and
 surfaced trade-offs. Testing was the trust boundary: because the AI both writes and rationalises its
-own code, nothing was accepted until an independently readable test pinned the behaviour ---
+own code, nothing was accepted until an independently readable test pinned the behaviour,
 deliberately keeping humans on the two activities the audit later showed AI to be weakest at
 (cross-transaction value flows, and questioning baked-in assumptions).
