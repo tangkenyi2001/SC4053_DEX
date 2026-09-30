@@ -36,7 +36,11 @@ export default function App() {
   );
   const [amount, setAmount] = useState("");
   const [slippageBps, setSlippageBps] = useState(50);
-  const [deadlineSeconds, setDeadlineSeconds] = useState(600);
+  // 30 min: the router enforces this absolute deadline, and it must outlast the whole build→broadcast
+  // window — MetaMask Smart Transactions hold the tx in a private relay and the Blockaid review adds
+  // delay, so a tight 10-min deadline can lapse and revert (DeadlineExpired). Providers embed a much
+  // longer deadline (OKX ~1h), so ours is the binding one; 30 min leaves ample headroom.
+  const [deadlineSeconds, setDeadlineSeconds] = useState(1800);
   // Route the user picked in the panel (undefined = execute the best/winner).
   const [selectedProvider, setSelectedProvider] = useState<string>();
 
