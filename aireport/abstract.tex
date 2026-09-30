@@ -16,7 +16,7 @@ and ran a \textbf{human-directed, AI-executed, human-reviewed} loop: every gener
 before it was accepted, and a behaviour-pinning test was written \emph{first} so ``correct'' was
 defined independently of the code. This amounted to \textbf{specification-driven development plus
 test-driven development}. Claude Code built the polyglot monorepo quickly, but critical review still
-surfaced \textbf{seventeen} defects --- most seriously a native-ETH refund omission that silently
+surfaced \textbf{seventeen} defects: most seriously a native-ETH refund omission that silently
 lost user funds, an unbounded returndata copy enabling gas griefing, an approval-drain resting on a
 single allowlist, and single-chain assumptions that corrupted ranking once the system became
 multi-chain. Each was fixed and pinned by a regression test; validation via Foundry unit/fork tests,

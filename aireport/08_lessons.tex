@@ -4,8 +4,8 @@
 
 \section{Where AI excelled}
 Claude Code was transformational for \emph{breadth-first construction}. Given a human-designed
-architecture, it scaffolded a working polyglot monorepo --- contract, engine, and frontend, each with
-tests --- far faster than by hand, kept the three tiers consistent as features cut across them, was
+architecture, it scaffolded a working polyglot monorepo (contract, engine, and frontend, each with
+tests) far faster than by hand, kept the three tiers consistent as features cut across them, was
 fluent in each stack's idioms, and held to the architectural rule across sessions once given a
 durable spec. For well-specified corrective tasks (symptom + mechanism + required regression test)
 it was fast and reliable.
@@ -14,21 +14,21 @@ it was fast and reliable.
 The audit revealed two consistent blind spots behind almost every logged issue.
 \textbf{Cross-transaction state and value flows:} the AI reasons well about the path it writes but
 under-enumerates where value can leak across a transaction (native-refund loss, returndata bomb,
-identical-token collision, single-allowlist drain) --- the failures most dangerous in a contract
+identical-token collision, single-allowlist drain), the failures most dangerous in a contract
 because they lose funds silently. \textbf{Stale assumptions:} the backend cluster (Logs \#7--\#11)
 all trace to an assumption true only when the code was first written (one chain), encoded in caches
 that keyed nothing. A meta-lesson compounds both: \emph{AI code that passes its own tests is not
-validated code} --- most bugs sailed through the AI's happy-path suite, because the blind spot that
+validated code}: most bugs sailed through the AI's happy-path suite, because the blind spot that
 produced the bug produced the test too.
 
 \section{Recommendations}
 \begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
-  \item \textbf{Design first, then delegate --- down to the interface.} Fix the high-level
+  \item \textbf{Design first, then delegate, down to the interface.} Fix the high-level
         architecture and invariants (here, the diagrams and \texttt{CLAUDE.md}) \emph{and} the
         function signatures (parameters, types, return shapes) before engaging AI, so it fills in
         bodies against fixed contracts rather than inventing APIs.
   \item \textbf{Work test-first.} Decide the test that pins behaviour independently, then have AI
-        implement to it --- so the AI's blind spot cannot be baked into both code and test. Together
+        implement to it, so the AI's blind spot cannot be baked into both code and test. Together
         with interface-first design, this is specification-driven development plus TDD.
   \item \textbf{Keep humans on the blind spots.} Review every fund-moving path for value flows, and
         audit the assumptions behind caches and ``constant'' config; ask of each change: \emph{what
@@ -40,4 +40,4 @@ produced the bug produced the test too.
 
 \noindent In short, AI took the project from zero to a broad, working, multi-chain system remarkably
 quickly, but its \emph{security} came from human-led design and adversarial, test-first auditing
-aimed precisely at where AI is weakest --- AI for breadth, humans for depth.
+aimed precisely at where AI is weakest: AI for breadth, humans for depth.
