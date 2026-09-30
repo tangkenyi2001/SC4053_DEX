@@ -59,12 +59,19 @@ Here we dive into the three most severe issues.
         \emph{back}; it optimised the path it wrote rather than enumerating where value accumulates.
   \item[Why problematic] Silent user fund loss on every native swap leaving ETH behind; the leftover
         accrued to the router, recoverable only by the owner.
-  \item[Fix] Snapshot \texttt{nativeBefore = balance - msg.value}; after the call, when
-        \texttt{tokenOut != NATIVE}, refund \texttt{balance - nativeBefore} to the caller.
-  \item[Evidence] \texttt{test\_NativeIn\_RefundsUnforwardedAndProviderRefund} funds a native-in swap
-        whose target both under-forwards \texttt{msg.value} and sends ETH back, then asserts the user
-        net-spends only the ETH the provider consumed and the router ends at a \emph{zero} balance.
-        The Foundry regression passes (Listing~\ref{lst:ev-native}).
+  \item[Fix] Two lines working together in \texttt{AggregatorRouter.sol}. \emph{Snapshot} (step~1):
+        \texttt{nativeBefore = address(this).balance - msg.value} --- pre-existing stray ETH only,
+        excluding the incoming value. \emph{Refund} (step~6): when \texttt{tokenOut != NATIVE},
+        \texttt{\_sendNative(msg.sender, address(this).balance - nativeBefore)}, which returns both
+        the unforwarded value and any provider ETH refund to the caller.
+  \item[Evidence] \texttt{test\_NativeIn\_RefundsUnforwardedAndProviderRefund}
+        (\texttt{AggregatorRouterHardening.t.sol:180}) is a strong proof because it exercises
+        \emph{both} leak sources at once: it sends \texttt{amountIn = 1\,ETH}, forwards only
+        \texttt{0.8} (0.2 unforwarded), and the target consumes \texttt{0.5} while refunding
+        \texttt{0.3} back. It then asserts the user is out only \texttt{0.5\,ETH} and
+        \texttt{address(router).balance == 0}. On the pre-fix code the 0.5\,ETH leftover would have
+        been stranded in the router and this assertion fails; the fixed contract passes
+        (Listing~\ref{lst:ev-native}).
 \end{description}
 \begin{lstlisting}[caption={Passing regression for the native-refund fix (\texttt{forge test -vv}, 2026-09-30).},label={lst:ev-native}]
 Ran 1 test for test/AggregatorRouterHardening.t.sol:AggregatorRouterHardeningTest
