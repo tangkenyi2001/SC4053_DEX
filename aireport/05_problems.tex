@@ -5,11 +5,9 @@
 
 This chapter lists the bugs and vulnerabilities we found while auditing the AI-generated code, taken which we updated as we found each
 one. We logged seventeen issues in total. Table~\ref{tab:problems} summarises the eight most
-significant (every \textbf{HIGH} and \textbf{MED}, plus the approval-drain), and the three most
-serious then get the full four-part breakdown asked for in \texttt{proj\_req.md}~\S2.2. The remaining
-low-severity items (degenerate-input guards, single-step ownership, and some frontend display and
-React-key fixes) are in the backlog. Every fix has a regression test, revisited in
-Chapter~\ref{ch:validation}.
+significant (every \textbf{HIGH} and \textbf{MED}), and we dive deeper into the three most
+serious issues. Low-severity items (degenerate-input guards, single-step ownership, and some frontend display and
+React-key fixes) are in the backlog. Every fix has a regression test, to rectify the change.
 
 % Make underscores in long \texttt{} identifiers breakable so the narrow table columns
 % don't overflow into the margin; scoped to this table only.
