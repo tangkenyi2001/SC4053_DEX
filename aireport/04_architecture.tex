@@ -13,9 +13,24 @@ instead of asking it to invent an architecture we would then have to reverse-eng
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.46\textwidth]{figures/frontend.png}
-  \caption{Three-tier flow: quotes from the off-chain backend, transaction via the wallet.}
+  \includegraphics[width=0.42\textwidth]{figures/frontend.png}
+  \caption{Frontend tier: quotes from the off-chain backend, transaction via the wallet.}
   \label{fig:frontend}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/offchain.png}
+  \caption{Off-chain engine: adapters race in parallel and the solver ranks by net output.}
+  \label{fig:offchain}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/onchain.png}
+  \caption{On-chain settlement: the router forwards allowlisted calldata and enforces \texttt{minOut}
+    by balance delta.}
+  \label{fig:onchain}
 \end{figure}
 
 \begin{figure}[htbp]
