@@ -15,7 +15,7 @@ import { useExecuteSwap } from "@/hooks/useExecuteSwap";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { chainName, explorerTxUrl, routerAddressFor } from "@/lib/chains";
 import { humanizeSwapError } from "@/lib/errors";
-import type { TokenInfo } from "@/lib/tokens";
+import { isNativeToken, type TokenInfo } from "@/lib/tokens";
 import type { QuoteRequest, QuoteResponse } from "@/types/quote";
 
 interface Props {
@@ -36,6 +36,7 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
   const { writeContractAsync, isPending: isApproving } = useWriteContract();
   const balance = useTokenBalance(tokenIn.address, chainId);
   const router = routerAddressFor(chainId);
+  const nativeIn = isNativeToken(tokenIn.address); // native ETH/BNB needs no ERC-20 approval
 
   const [txHash, setTxHash] = useState<`0x${string}` | undefined>();
   const [approveHash, setApproveHash] = useState<`0x${string}` | undefined>();
@@ -51,7 +52,7 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
     functionName: "allowance",
     args: address && router ? [address, router] : undefined,
     chainId,
-    query: { enabled: Boolean(isConnected && router && address) },
+    query: { enabled: Boolean(isConnected && router && address && !nativeIn) },
   });
   const allowance = allowanceQuery.data as bigint | undefined;
 
@@ -95,7 +96,9 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
       ? balance.value < BigInt(request.amount_in)
       : false;
   const needsApproval =
-    hasAmount && request && allowance !== undefined ? allowance < BigInt(request.amount_in) : false;
+    !nativeIn && hasAmount && request && allowance !== undefined
+      ? allowance < BigInt(request.amount_in)
+      : false;
 
   // Decide the single most relevant action/label.
   let label = "Swap";

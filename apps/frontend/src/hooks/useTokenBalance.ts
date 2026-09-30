@@ -1,14 +1,16 @@
 import { useAccount, useBalance } from "wagmi";
+import { isNativeToken } from "@/lib/tokens";
 
 /**
- * ERC-20 balance for the connected wallet, on a specific chain (defaults to the connected chain).
- * Returns undefined when disconnected. All our tokens are ERC-20 (wrapped native included).
+ * Token balance for the connected wallet, on a specific chain (defaults to the connected chain).
+ * Handles the native asset (ETH/BNB) — no `token` arg — as well as ERC-20s. Undefined when
+ * disconnected.
  */
 export function useTokenBalance(tokenAddress?: string, chainId?: number) {
   const { address } = useAccount();
   const { data } = useBalance({
     address,
-    token: tokenAddress as `0x${string}` | undefined,
+    token: isNativeToken(tokenAddress) ? undefined : (tokenAddress as `0x${string}` | undefined),
     chainId,
     query: { enabled: Boolean(address && tokenAddress) },
   });
