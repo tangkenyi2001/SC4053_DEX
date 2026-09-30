@@ -1,0 +1,104 @@
+% ============================================================
+%  SC4053 Blockchain Technology — AI Audit Report
+%  Meta-DEX Aggregator
+%  Formatting adapted from the NTU CCDS FYP template (ntu.tex).
+%  Compile:  latexmk -pdf main.tex     (needs biber for the bibliography)
+% ============================================================
+\documentclass[pdftex, 12pt, a4paper]{report}
+\usepackage{newtxtext, newtxmath}
+\usepackage[top=3cm, bottom=3cm, left=3.5cm, right=3cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage[pdftex]{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{parskip}
+\usepackage{placeins}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, shapes.geometric}
+\usepackage[style=ieee, sorting=none]{biblatex}
+
+\addbibresource{bib.bib}
+\setstretch{1.5}
+\setlength{\cftfigindent}{0pt}
+\setlength{\cfttabindent}{0pt}
+\renewcommand{\cftdotsep}{1}
+
+% ---------- code listing style (from template) ----------
+\lstdefinestyle{apirequest}{
+	basicstyle=\ttfamily\small,
+	frame=single,
+	breaklines=true,
+	columns=fullflexible,
+	keepspaces=true,
+	showstringspaces=false,
+	aboveskip=8pt,
+	belowskip=8pt,
+	xleftmargin=4pt,
+	xrightmargin=4pt
+}
+\lstset{style=apirequest}
+
+% ---------- document metadata (change these) ----------
+\title{\uppercase{AI Audit Report: A Meta-DEX Aggregator}}
+\newcommand\coursecode{SC4053}
+\newcommand\coursename{Blockchain Technology}
+\author{TODO Team Members}
+\date{2026}
+
+% expose title/author/date as \thetitle etc. for the cover pages
+\makeatletter
+\let\thetitle\@title
+\let\theauthor\@author
+\let\thedate\@date
+\makeatother
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\input{cover.tex}
+\input{title.tex}
+
+\setcounter{page}{1}
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
+
+\input{abstract.tex}
+\input{acknowledgements.tex}
+
+\pagebreak
+\addcontentsline{toc}{chapter}{Contents}
+\tableofcontents
+
+\pagebreak
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+\pagebreak
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+% ---------- the eight required sections (proj_req.md §2.1) ----------
+\input{01_specification.tex}
+\input{02_methodology.tex}
+\input{03_prompt_logs.tex}
+\input{04_architecture.tex}
+\input{05_problems.tex}
+\input{06_validation.tex}
+\input{07_improvements.tex}
+\input{08_lessons.tex}
+
+\nocite{*}
+\printbibliography[heading=bibintoc]
+
+\end{document}

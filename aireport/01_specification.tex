@@ -1,0 +1,27 @@
+\chapter{Initial Specification \& System Scope}
+\label{ch:spec}
+% Core requirements, smart-contract logic, and UI features intended
+% BEFORE engaging AI tools.
+
+\section{Overview}
+The system is a \textbf{Meta-DEX Aggregator}. TODO: describe the requirements the team
+intended to build before any AI involvement.
+
+\section{The one architectural rule}
+Routing is off-chain; the contract only settles. The backend races quote providers
+(fynd / OKX / 1inch), ranks by \emph{net output},
+\[
+  \text{net} = \text{amount\_out} - \text{gas\_cost\_in\_token\_out},
+\]
+both in the output token's smallest units, and returns the winning provider's
+\texttt{targetContract} plus pre-built \texttt{calldata}. \texttt{AggregatorRouter} only
+takes custody, forwards calldata to an \emph{allowlisted} target, and enforces
+\texttt{minOut} / \texttt{deadline} / reentrancy guards. No routing or pathfinding logic
+lives on-chain.
+
+\section{Intended scope}
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Smart contract:} TODO
+  \item \textbf{Backend:} TODO
+  \item \textbf{Frontend:} TODO
+\end{itemize}

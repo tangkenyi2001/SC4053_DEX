@@ -1,0 +1,16 @@
+% ---------- Abstract ----------
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+This report audits the AI-assisted development of a \textbf{Meta-DEX Aggregator}: an
+off-chain engine that races quote providers (fynd / OKX / 1inch), ranks candidate
+routes by \emph{net output} (amount out minus gas cost, in the output token's smallest
+units), and returns the winning provider's target contract and pre-built calldata for
+the user to execute through an allowlist-only settlement router,
+\texttt{AggregatorRouter}. The core architectural principle is that \emph{routing is
+off-chain and the contract only settles}: the router takes custody, forwards calldata to
+an allowlisted target, and enforces \texttt{minOut}, \texttt{deadline}, and reentrancy
+guards, without any on-chain pathfinding.
+
+TODO: summarize, in a few sentences, the AI tooling used, the most significant issues
+uncovered, how they were fixed, and the key lessons learned.

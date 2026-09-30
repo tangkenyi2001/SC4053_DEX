@@ -1,0 +1,13 @@
+\chapter{Validation Process \& Testing Strategy}
+\label{ch:validation}
+% Unit tests (Foundry/pytest/vitest), static analysis (Slither), manual review,
+% testnet simulation.
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Contracts:} Foundry (\texttt{forge test}), including RPC fork tests
+        (skipped when \texttt{RPC\_URL} is unset). TODO
+  \item \textbf{Backend:} \texttt{uv run pytest}. TODO
+  \item \textbf{Frontend:} \texttt{vitest} plus \texttt{tsc --noEmit} for type checks. TODO
+  \item \textbf{Static analysis:} TODO (e.g., Slither).
+  \item \textbf{Manual review / testnet simulation:} TODO
+\end{itemize}
