@@ -7,8 +7,9 @@
 We built the project with \textbf{Claude Code}
 
 \section{Specification files}
-We took the quite a lot of time to create the specification files, as we had experience that this was
-essential for the LLM to generate better code as we could provide better context
+We wrote the specification files ourselves first, before generating any code, and used them to drive
+the AI. Writing down the context up front was what let the LLM generate code that fit our design
+instead of its own guesses.
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=1pt]
   \item[\texttt{CLAUDE.md}: the main spec.] Loaded automatically each session; states the one
         architectural rule, the net-output formula, the monorepo layout and commands, and the
