@@ -3,38 +3,22 @@
 % Formal spec files + representative prompt chains / iterations / context.
 
 Requirements were communicated through the spec files of Chapter~\ref{ch:methodology}, not one-off
-prompts. \texttt{CLAUDE.md} was loaded at the start of every session, so each session already had
-the design in context and a task prompt could be as short as ``\emph{implement M2 in the
-backlog}''. Every prompt ran with the same three things in the context window: \texttt{CLAUDE.md}
-(loaded automatically), the specific spec or backlog item we pointed at, and the current code or
-diff under review.
-
-A feature was usually a short chain of prompts rather than one: a \emph{scaffolding} prompt grounded
-in the spec, then a \emph{corrective} prompt once review caught a flaw. The example below shows one
-such chain.
+prompts. \texttt{CLAUDE.md} was loaded at the start of every session, so each prompt ran with the
+design already in context: \texttt{CLAUDE.md}, the spec or backlog item we pointed at, and the
+current diff. Because the interfaces were fixed, a scaffolding prompt could just tell the AI to
+implement against them:
 
 \begin{lstlisting}[caption={Scaffolding prompt (contract).}]
-Implement AggregatorRouter per CLAUDE.md. It must NOT contain any routing.
-executeSwap(SwapParams): check deadline; require target AND allowanceTarget on an
-owner allowlist; pull tokenIn; JIT-approve the spender; call the provider calldata;
-measure output by balance delta and enforce minOut; reset approval; refund unspent
-input; pay the user. Add nonReentrant, Pausable, Ownable. Write Foundry tests for
-the happy path and every revert.
+Implement AggregatorRouter per CLAUDE.md, using the SwapParams struct as given
+(do not change the signature). executeSwap must NOT contain any routing: check
+the deadline; require target and allowanceTarget on the owner allowlist; pull
+tokenIn; approve the spender; call the provider calldata; measure output by
+balance delta and enforce minOut; reset approval; refund unspent input; pay the
+user. Add nonReentrant, Pausable, Ownable, and Foundry tests for the happy path
+and every revert.
 \end{lstlisting}
 
-This produced a working contract and a passing happy-path test on the first pass, but review of
-the value flows found only the ERC-20 path refunded leftovers; native ETH was lost (Log~\#1),
-triggering a corrective prompt:
-
-\begin{lstlisting}[caption={Corrective prompt (native-refund bug, Log~\#1).}]
-In executeSwap the dust refund only handles the ERC20 branch. On a native-in swap,
-any msg.value we don't forward -- and any ETH the target refunds -- stays in the
-router and is lost. Snapshot native balance excluding msg.value; after the call
-refund (balance - nativeBefore) to the caller when tokenOut != NATIVE. Add a test
-proving the user net-spends only the ETH the provider consumed and the router ends 0.
-\end{lstlisting}
-
-Effective prompts shared three properties learned by iteration: they \emph{named the spec}, they
-\emph{described the symptom and the mechanism} (not just ``fix the bug''), and they \emph{required a
-regression test} as part of the fix. Prompts giving only a symptom tended to produce
-plausible-looking non-fixes, a pattern revisited in Chapter~\ref{ch:lessons}.
+Review then caught bugs the AI missed (e.g. native ETH not refunded, Log~\#1), which we fixed with
+short corrective prompts that named the symptom, the mechanism, and a required regression test.
+Prompts giving only a symptom (``fix the bug'') tended to produce plausible-looking non-fixes, a
+pattern revisited in Chapter~\ref{ch:lessons}.
