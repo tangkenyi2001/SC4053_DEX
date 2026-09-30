@@ -1,6 +1,6 @@
 import { ArrowDownUp, Settings2, Wallet } from "lucide-react";
 import { formatUnits } from "viem";
-import { useGasPrice } from "wagmi";
+import { useEstimateFeesPerGas } from "wagmi";
 import { TokenSelect, type TokenInfo } from "@/components/TokenSelect";
 import { ChainSelect } from "@/components/ChainSelect";
 import { SettingsPopover } from "@/components/SettingsPopover";
@@ -11,10 +11,21 @@ import { formatAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // When paying with the native asset (ETH/BNB), "Max" must leave enough behind to pay for gas —
-// otherwise the swap tx has no gas headroom and the wallet rejects it. We reserve a generous gas
-// budget (router swaps run ~200–300k; this leaves comfortable margin for L1 fee spikes) priced at
-// the current gas price. ERC-20 inputs pay gas from the native balance, so they use the full balance.
-const NATIVE_GAS_RESERVE_UNITS = 500_000n;
+// otherwise the wallet's affordability check (gasLimit × maxFeePerGas + value > balance) fails and
+// the tx is rejected/cancelled. We price the reserve against maxFeePerGas (NOT the base gas price —
+// the wallet pays up to maxFee, ≈2× base + tip) times a gas-unit budget that covers the wallet's
+// gas-limit buffer. Measured executeSwap gas: Ethereum ~270k, Arbitrum ~300k, BSC ~800k, Base ~1.25M
+// (OKX routes there are heavier). The budget is chain-tiered: on L2s units are cheap so we reserve a
+// generous 3M (clears Base + a 1.5× wallet buffer for a negligible cost); on Ethereum L1 each unit
+// costs ~30-50× more, so a flat 3M would reserve ~0.001 ETH and zero out small balances — L1 swaps
+// only use ~270k gas, so 800k is ample there. ERC-20 inputs pay gas from the separate native
+// balance, so they use the full token balance.
+const L1_GAS_RESERVE_UNITS = 800_000n; // Ethereum mainnet (chainId 1): expensive per unit, low usage
+const L2_GAS_RESERVE_UNITS = 3_000_000n; // Arbitrum / Base / BSC: cheap per unit, heavier routes
+
+function gasReserveUnits(chainId: number): bigint {
+  return chainId === 1 ? L1_GAS_RESERVE_UNITS : L2_GAS_RESERVE_UNITS;
+}
 
 interface Props {
   chainId: number;
@@ -56,7 +67,7 @@ export function SwapForm(props: Props) {
   } = props;
 
   const balance = useTokenBalance(tokenIn.address);
-  const { data: gasPrice } = useGasPrice({ chainId });
+  const { data: fees } = useEstimateFeesPerGas({ chainId });
   const receive =
     expectedOutput !== undefined ? formatAmount(expectedOutput, tokenOut.decimals) : "";
 
@@ -65,9 +76,14 @@ export function SwapForm(props: Props) {
     if (!balance) return "";
     let spendable = balance.value;
     if (isNativeToken(tokenIn.address)) {
-      // Fall back to a small percentage reserve if the gas price hasn't loaded yet, so Max never
-      // hands over the entire native balance (which would leave nothing for gas).
-      const reserve = gasPrice ? gasPrice * NATIVE_GAS_RESERVE_UNITS : balance.value / 100n;
+      // Price against the LARGER of maxFeePerGas (EIP-1559 chains) and gasPrice (legacy chains like
+      // BSC, where the wallet may send a legacy tx priced by gasPrice) — whichever the wallet could
+      // actually charge. Fall back to a 5% reserve if fees haven't loaded, so Max never hands over
+      // the whole native balance.
+      const maxFee = fees?.maxFeePerGas ?? 0n;
+      const gp = fees?.gasPrice ?? 0n;
+      const feePerGas = maxFee > gp ? maxFee : gp;
+      const reserve = feePerGas > 0n ? feePerGas * gasReserveUnits(chainId) : balance.value / 20n;
       spendable = spendable > reserve ? spendable - reserve : 0n;
     }
     return formatUnits(spendable, balance.decimals);

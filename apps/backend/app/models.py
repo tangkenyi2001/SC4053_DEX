@@ -19,7 +19,15 @@ class QuoteRequest(BaseModel):
         1, description="EVM chain the swap executes on (1 ETH / 42161 Arbitrum / 8453 Base / 56 BSC)"
     )
     slippage_bps: int = Field(50, ge=0, le=10_000, description="Slippage tolerance in basis points")
-    deadline_seconds: int = Field(600, gt=0, description="Seconds from now until the tx expires")
+    deadline_seconds: int = Field(
+        1800,
+        gt=0,
+        description=(
+            "Seconds from now until the tx expires. The router enforces this absolute deadline, so it "
+            "must outlast the wallet's build->broadcast window (MetaMask Smart Transactions + Blockaid "
+            "review can add minutes); 30 min default avoids spurious DeadlineExpired reverts."
+        ),
+    )
     taker: str | None = Field(None, description="Wallet address that will execute the swap")
 
 

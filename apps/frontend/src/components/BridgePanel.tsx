@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { parseUnits, formatUnits } from "viem";
-import { useAccount, useGasPrice } from "wagmi";
+import { useAccount, useEstimateFeesPerGas } from "wagmi";
 import { AlertCircle, ArrowDown, Clock, Loader2, Wallet } from "lucide-react";
 import { ChainSelect } from "@/components/ChainSelect";
 import { TokenSelect } from "@/components/TokenSelect";
@@ -26,8 +26,15 @@ const TO_DEFAULT = 42161; // Arbitrum
 const PREVIEW_TAKER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
 // Native-asset gas reserve for "Max" (see SwapForm): bridging via the router costs gas paid in the
-// native asset, so Max on ETH/BNB must leave headroom behind rather than sending the whole balance.
-const NATIVE_GAS_RESERVE_UNITS = 500_000n;
+// native asset, so Max on ETH/BNB must leave headroom (gasLimit × maxFeePerGas) behind rather than
+// sending the whole balance. Chain-tiered unit budget: L1 units are ~30-50× pricier so a flat large
+// budget would zero out small balances; L2 units are cheap so we reserve generously.
+const L1_GAS_RESERVE_UNITS = 800_000n;
+const L2_GAS_RESERVE_UNITS = 3_000_000n;
+
+function gasReserveUnits(chainId: number): bigint {
+  return chainId === 1 ? L1_GAS_RESERVE_UNITS : L2_GAS_RESERVE_UNITS;
+}
 
 function otherChain(exclude: number): number {
   return (SUPPORTED_CHAINS.find((c) => c.id !== exclude) ?? SUPPORTED_CHAINS[0]).id;
@@ -50,14 +57,18 @@ export function BridgePanel() {
   const [deadlineSeconds, setDeadlineSeconds] = useState(1800);
 
   const balance = useTokenBalance(tokenIn.address, fromChainId);
-  const { data: gasPrice } = useGasPrice({ chainId: fromChainId });
+  const { data: fees } = useEstimateFeesPerGas({ chainId: fromChainId });
 
   // Max spendable: full balance for ERC-20; balance minus a native gas reserve for ETH/BNB.
   function maxAmount(): string {
     if (!balance) return "";
     let spendable = balance.value;
     if (isNativeToken(tokenIn.address)) {
-      const reserve = gasPrice ? gasPrice * NATIVE_GAS_RESERVE_UNITS : balance.value / 100n;
+      // Larger of maxFeePerGas (EIP-1559) and gasPrice (legacy, e.g. BSC) — see SwapForm.
+      const maxFee = fees?.maxFeePerGas ?? 0n;
+      const gp = fees?.gasPrice ?? 0n;
+      const feePerGas = maxFee > gp ? maxFee : gp;
+      const reserve = feePerGas > 0n ? feePerGas * gasReserveUnits(fromChainId) : balance.value / 20n;
       spendable = spendable > reserve ? spendable - reserve : 0n;
     }
     return formatUnits(spendable, balance.decimals);

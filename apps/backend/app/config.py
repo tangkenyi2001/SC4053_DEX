@@ -155,6 +155,14 @@ class Settings(BaseSettings):
     lifi_api_url: str = "https://li.quest"
     lifi_api_key: str = ""
     lifi_integrator: str = "sc4053-dex"
+    # Bridges to exclude from LI.FI routing (comma-separated tool keys). Empty = allow all (Relay is
+    # re-enabled because it is usually the cheapest, and the earlier bridge reverts traced mainly to
+    # the native-"Max" gas-reserve bug, now fixed). Caveat: Relay ("relaydepository") settles via an
+    # off-chain relayer whose quote is signed for a short window, so if the wallet delays broadcast
+    # (e.g. MetaMask Smart Transactions re-simulate before inclusion) a Relay deposit can still revert
+    # where Across — which enforces its floor on-chain (toAmountMin) with nothing to expire — would
+    # not. Set e.g. "relay" here to deny it again if that becomes a problem.
+    lifi_deny_bridges: str = ""
 
     # Race tuning
     provider_timeout_ms: int = 1500
