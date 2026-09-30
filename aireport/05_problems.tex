@@ -104,6 +104,15 @@ Suite result: ok. 2 passed; 0 failed; 0 skipped
   \item[Fix] Per-request \texttt{chain\_id} through all adapters; per-chain RPC and quoters (Uniswap
         V3; PancakeSwap V3 on BSC); gas-price and spender caches keyed by chain/endpoint.
   \item[Evidence] Found by a live smoke test (identical 3.3633\,gwei across three chains); pinned by
-        \texttt{test\_gas\_price\_\allowbreak cache\_is\_\allowbreak keyed\_by\_\allowbreak endpoint};
-        re-run shows distinct per-chain gas.
+        \texttt{test\_gas\_price\_cache\_is\_keyed\_by\_endpoint} (two endpoints must not share a
+        cached price), \texttt{test\_rpc\_urls\_for\_other\_chain\_never\_leaks\_mainnet\_rpc} (an L2
+        never inherits the mainnet key), and \texttt{test\_token\_out\_per\_wei\_bsc\_targets\_pancake\_quoter}
+        (BSC quotes against PancakeSwap V3, so BNB gas is priced). All pass
+        (Listing~\ref{lst:ev-chain}), and the re-run shows distinct per-chain gas.
 \end{description}
+\begin{lstlisting}[caption={Passing regressions for the single-chain ranking fixes (\texttt{uv run pytest -v}, 2026-09-30).},label={lst:ev-chain}]
+tests/test_pricing.py::test_gas_price_cache_is_keyed_by_endpoint PASSED           [ 33%]
+tests/test_config.py::test_rpc_urls_for_other_chain_never_leaks_mainnet_rpc PASSED [ 66%]
+tests/test_pricing.py::test_token_out_per_wei_bsc_targets_pancake_quoter PASSED   [100%]
+============================== 3 passed in 0.02s ===============================
+\end{lstlisting}
