@@ -15,7 +15,7 @@ from app.models import BridgeRequest, BridgeResponse, QuoteRequest, QuoteRespons
 from app.payload import build_response
 from app.pricing import fetch_gas_price_wei, fetch_token_out_per_wei
 from app.providers import build_providers
-from app.solver import solve
+from app.solver import filter_executable, solve
 
 settings = get_settings()
 
@@ -59,6 +59,9 @@ async def quote(req: QuoteRequest) -> QuoteResponse:
     ranked = await solve(
         app.state.providers, req, settings.provider_timeout_s, gas_price_wei, fallback_price
     )
+    # Only offer routes the on-chain router can actually settle (allowlisted target); otherwise a
+    # non-executable winner (e.g. 0x's WETH<->ETH unwrap via the WETH contract) would revert.
+    ranked = filter_executable(ranked, req.chain_id)
     if not ranked:
         raise HTTPException(status_code=502, detail="No provider returned a quote in time")
     return build_response(winner=ranked[0], candidates=ranked, req=req)

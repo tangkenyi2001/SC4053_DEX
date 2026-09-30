@@ -31,6 +31,34 @@ DEFAULT_RPC_URLS: dict[int, str] = {
     56: "https://bsc-rpc.publicnode.com",
 }
 
+# Router-executable settlement targets per chain — the exact `target` addresses a swap can be settled
+# against through AggregatorRouter. MUST mirror packages/contracts/script/ApprovedTargets.sol
+# (fynd / OKX router+spender / 0x AllowanceHolder / Binance / LI.FI). A quote whose target isn't here
+# can't go through the router — e.g. 0x settles WETH<->ETH via the WETH contract, which is neither
+# allowlisted nor allowed (target == token) — so the solver drops it. Lowercased for comparison.
+APPROVED_TARGETS: dict[int, set[str]] = {
+    1: {
+        "0x1644d2477f809cc2c71bccfd6dc9497e3f83210d", "0x8feab81d36e7576107d5de0758c1b839be31b4f6",
+        "0x40aa958dd87fc8305b97f2ba922cddca374bcd7f", "0x0000000000001ff3684f28c67538d4d072c22734",
+        "0xb44446b0c8e56988c34f7ff73ae904982b5fdda5", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",
+    },
+    42161: {
+        "0x924f147c50ea59f5180a26031a8b65b2aa1e81cd", "0x09f94b5fc68e227c323a6fbae3bd98c97fd8c849",
+        "0x70cbb871e8f30fc8ce23609e9e0ea87b6b222f58", "0x0000000000001ff3684f28c67538d4d072c22734",
+        "0xb44446b0c8e56988c34f7ff73ae904982b5fdda5", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",
+    },
+    8453: {
+        "0xaba5b53b03eafad1c5fc8bd5fc765fc85bb3de67", "0x67d03631fe51b741c0c00c4e16eb662ac84381df",
+        "0x57df6092665eb6058de53939612413ff4b09114e", "0x0000000000001ff3684f28c67538d4d072c22734",
+        "0xb44446b0c8e56988c34f7ff73ae904982b5fdda5", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",
+    },
+    56: {
+        "0x7f3d12bbafb8955e51b3ab9588b34c8ad95bda4e", "0x5994814f2c4040b863a0125a45de152a8c2a4dec",
+        "0x2c34a2fb1d0b4f55de51e1d0bdefaddce6b7cdd6", "0x0000000000001ff3684f28c67538d4d072c22734",
+        "0xb44446b0c8e56988c34f7ff73ae904982b5fdda5", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae",
+    },
+}
+
 
 class Settings(BaseSettings):
     # Read the shared .env at the repo root (two levels up from apps/backend).

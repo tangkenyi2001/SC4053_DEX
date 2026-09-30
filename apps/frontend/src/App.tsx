@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { parseUnits } from "viem";
-import { useAccount, useSwitchChain } from "wagmi";
+import { useAccount, useChainId, useSwitchChain } from "wagmi";
 import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 import { WalletConnect } from "@/components/WalletConnect";
 import { ChainSelect } from "@/components/ChainSelect";
@@ -11,7 +11,7 @@ import { RoutePanel } from "@/components/RoutePanel";
 import { BridgePanel } from "@/components/BridgePanel";
 import { useQuote } from "@/hooks/useQuote";
 import { humanizeQuoteError } from "@/lib/errors";
-import { DEFAULT_CHAIN_ID } from "@/lib/chains";
+import { CHAINS_BY_ID, DEFAULT_CHAIN_ID } from "@/lib/chains";
 import { defaultPair, type TokenInfo } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 import type { QuoteRequest } from "@/types/quote";
@@ -19,10 +19,15 @@ import type { QuoteRequest } from "@/types/quote";
 type Mode = "swap" | "bridge";
 
 export default function App() {
-  const { address } = useAccount();
+  const { address, isConnected } = useAccount();
   const { switchChain } = useSwitchChain();
+  const walletChainId = useChainId();
   const [mode, setMode] = useState<Mode>("swap");
-  const [chainId, setChainId] = useState<number>(DEFAULT_CHAIN_ID);
+  // The active chain FOLLOWS the connected wallet (single source of truth) so there's no "switch
+  // network" mismatch; `pickedChain` only drives the UI while disconnected.
+  const [pickedChain, setPickedChain] = useState<number>(DEFAULT_CHAIN_ID);
+  const chainId = isConnected && CHAINS_BY_ID[walletChainId] ? walletChainId : pickedChain;
+
   const [tokenIn, setTokenIn] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[0]);
   const [tokenOut, setTokenOut] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[1]);
   const [amount, setAmount] = useState("");
@@ -31,20 +36,25 @@ export default function App() {
   // Route the user picked in the panel (undefined = execute the best/winner).
   const [selectedProvider, setSelectedProvider] = useState<string>();
 
+  // When the active chain changes (wallet switched, or picked while disconnected), reset the pair to
+  // that chain's defaults and clear the amount — tokens are chain-specific.
+  useEffect(() => {
+    const [tin, tout] = defaultPair(chainId);
+    setTokenIn(tin);
+    setTokenOut(tout);
+    setAmount("");
+  }, [chainId]);
+
   // A new pair/chain means a different candidate set — drop any stale route pick.
   useEffect(() => {
     setSelectedProvider(undefined);
   }, [tokenIn.address, tokenOut.address, chainId]);
 
+  // The chain pill just asks the wallet to switch; the app follows via `chainId` above.
   function handleChainChange(next: number) {
     if (next === chainId) return;
-    setChainId(next);
-    // Tokens are chain-specific — reset the pair to that chain's defaults and clear the amount.
-    const [tin, tout] = defaultPair(next);
-    setTokenIn(tin);
-    setTokenOut(tout);
-    setAmount("");
-    if (address) switchChain({ chainId: next }); // best-effort wallet network switch
+    setPickedChain(next);
+    if (isConnected) switchChain({ chainId: next });
   }
 
   const request = useMemo<QuoteRequest | null>(() => {

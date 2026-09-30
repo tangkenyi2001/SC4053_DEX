@@ -9,6 +9,7 @@ import {
   useWriteContract,
 } from "wagmi";
 import { erc20Abi } from "viem";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useExecuteSwap } from "@/hooks/useExecuteSwap";
@@ -34,6 +35,7 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
   const { switchChain } = useSwitchChain();
   const { execute, isPending } = useExecuteSwap();
   const { writeContractAsync, isPending: isApproving } = useWriteContract();
+  const queryClient = useQueryClient();
   const balance = useTokenBalance(tokenIn.address, chainId);
   const router = routerAddressFor(chainId);
   const nativeIn = isNativeToken(tokenIn.address); // native ETH/BNB needs no ERC-20 approval
@@ -70,6 +72,7 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
         action: { label: "View", onClick: () => window.open(url, "_blank") },
       });
       setTxHash(undefined);
+      queryClient.invalidateQueries(); // refresh balances/allowance so the UI reflects the swap
     } else if (receipt.isError) {
       toast.error("Swap failed on-chain", {
         id: toastId.current,

@@ -8,6 +8,7 @@ import {
   useWaitForTransactionReceipt,
 } from "wagmi";
 import { erc20Abi } from "viem";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { resolveRouter, useExecuteBridge } from "@/hooks/useExecuteBridge";
@@ -39,6 +40,7 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }
   const { switchChain } = useSwitchChain();
   const { approve, bridge, isApproving, isBridging } = useExecuteBridge();
   const balance = useTokenBalance(tokenIn.address, fromChainId);
+  const queryClient = useQueryClient();
 
   const nativeIn = isNative(tokenIn.address);
   const trusted = isTrustedBridgeTarget(quote?.target_contract);
@@ -80,6 +82,7 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }
         action: { label: "Track", onClick: () => window.open(scan, "_blank") },
       });
       setBridgeHash(undefined);
+      queryClient.invalidateQueries(); // refresh source-chain balance after the bridge tx
     } else if (bridgeReceipt.isError) {
       toast.error("Bridge tx failed", {
         id: toastId.current,
