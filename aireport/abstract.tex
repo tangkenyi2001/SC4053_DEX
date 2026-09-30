@@ -3,28 +3,23 @@
 \addcontentsline{toc}{chapter}{Abstract}
 
 This report audits the AI-assisted development of the \textbf{Alpha Force Aggregator}, a meta-DEX
-aggregator: an off-chain engine that races quote providers (our internal Tycho-based router \texttt{fynd},
-OKX, 0x, Binance, and LI.FI), ranks candidate routes by \emph{net output} (amount out minus
-gas cost, in the output token's smallest units), and returns the winning provider's target
-contract and pre-built calldata for the user to execute through an allowlist-only settlement
-router, \texttt{AggregatorRouter}. The core architectural principle is that \emph{routing is
-off-chain and the contract only settles}: the router takes custody, forwards calldata to an
-allowlisted target, and enforces \texttt{minOut}, \texttt{deadline}, and reentrancy guards,
-without any on-chain pathfinding.
+aggregator whose off-chain engine races quote providers (our internal Tycho router \texttt{fynd},
+OKX, 0x, Binance, LI.FI), ranks routes by \emph{net output} (output minus gas, in the output
+token's smallest units), and settles the winner through an allowlist-only router,
+\texttt{AggregatorRouter}. The guiding rule is \emph{routing is off-chain; the contract only
+settles}.
 
-Development was driven end-to-end with \textbf{Claude Code} (an agentic CLI assistant), steered
-by a checked-in specification (\texttt{CLAUDE.md}), a living design document
-(\texttt{docs/\allowbreak architecture.md}), and a running Problems \& Vulnerability Log
-(\texttt{docs/\allowbreak BACKLOG.md}) that doubles as the raw material for this audit. The AI produced the
-polyglot monorepo (React/Vite frontend, FastAPI backend, Foundry contracts) quickly and largely
-correctly, but critical review surfaced \textbf{seventeen} logged defects. The most significant
-were on-chain: a native-ETH refund omission that silently lost user funds on native swaps, an
-unbounded returndata-copy that allowed gas griefing, and an approval-drain vector that rested on
-a single allowlist. Off-chain, several single-chain assumptions (global gas-price and spender
-caches, a mainnet-only price quoter) silently corrupted the net-output ranking once the system
-became multi-chain. Each was fixed and pinned by a regression test; validation combined Foundry
-unit and mainnet-fork tests, \texttt{pytest}, Vitest, and Slither static analysis, reaching
-100\% line coverage on the router and backend. The key lesson: AI accelerates breadth-first
-construction dramatically but reliably under-reasons about cross-transaction state, value flows,
-and assumptions that were true only at the moment the code was written --- exactly the areas an
-audit must interrogate.
+Our method kept the \emph{design} human-owned and used AI only for \emph{construction}. The team
+fixed the architecture and its invariants before engaging AI, drove the design down to
+human-authored interfaces (the \texttt{SwapParams} struct, the \texttt{NormalizedQuote} fields),
+and ran a \textbf{human-directed, AI-executed, human-reviewed} loop: every generated line was read
+before it was accepted, and a behaviour-pinning test was written \emph{first} so ``correct'' was
+defined independently of the code. This amounted to \textbf{specification-driven development plus
+test-driven development}. Claude Code built the polyglot monorepo quickly, but critical review still
+surfaced \textbf{seventeen} defects --- most seriously a native-ETH refund omission that silently
+lost user funds, an unbounded returndata copy enabling gas griefing, an approval-drain resting on a
+single allowlist, and single-chain assumptions that corrupted ranking once the system became
+multi-chain. Each was fixed and pinned by a regression test; validation via Foundry unit/fork tests,
+\texttt{pytest}, Vitest, and Slither reached 100\% coverage on the router and backend. The lesson:
+AI accelerates construction but under-reasons about cross-transaction state and stale assumptions,
+so the safety came from human-led design and test-first review aimed exactly where AI is weakest.

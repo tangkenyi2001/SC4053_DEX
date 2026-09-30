@@ -3,64 +3,41 @@
 % Where AI excelled, where it failed, recommendations for future AI-driven dApps.
 
 \section{Where AI excelled}
-Claude Code was transformational for \emph{breadth-first construction}. It scaffolded a working
-polyglot monorepo --- Solidity contract, FastAPI engine, and React frontend, each with a test
-suite --- far faster than the team could have by hand, and it kept the three tiers consistent when
-a single feature (a new chain, a new provider) cut across all of them. It was fluent in the
-idioms and libraries of each stack (Foundry, OpenZeppelin, \texttt{asyncio}, Wagmi/Viem), it wrote
-genuinely useful tests, and once given a durable specification (\texttt{CLAUDE.md}) it held to the
-architectural rule across many sessions. For well-specified, corrective tasks --- ``here is the
-symptom, here is the mechanism, add a regression test'' --- it was fast and reliable.
+Claude Code was transformational for \emph{breadth-first construction}. Given a human-designed
+architecture, it scaffolded a working polyglot monorepo --- contract, engine, and frontend, each with
+tests --- far faster than by hand, kept the three tiers consistent as features cut across them, was
+fluent in each stack's idioms, and held to the architectural rule across sessions once given a
+durable spec. For well-specified corrective tasks (symptom + mechanism + required regression test)
+it was fast and reliable.
 
 \section{Where AI failed}
-The audit revealed two consistent blind spots, and they account for almost every issue in
-Chapter~\ref{ch:problems}.
+The audit revealed two consistent blind spots behind almost every logged issue.
+\textbf{Cross-transaction state and value flows:} the AI reasons well about the path it writes but
+under-enumerates where value can leak across a transaction (native-refund loss, returndata bomb,
+identical-token collision, single-allowlist drain) --- the failures most dangerous in a contract
+because they lose funds silently. \textbf{Stale assumptions:} the backend cluster (Logs \#7--\#11)
+all trace to an assumption true only when the code was first written (one chain), encoded in caches
+that keyed nothing. A meta-lesson compounds both: \emph{AI code that passes its own tests is not
+validated code} --- most bugs sailed through the AI's happy-path suite, because the blind spot that
+produced the bug produced the test too.
 
-\begin{description}[leftmargin=0pt,style=nextline]
-  \item[Cross-transaction state and value flows.] The AI reasons well about the path it is
-        writing but under-enumerates where \emph{value can accumulate or leak} across a
-        transaction. The native-refund loss (Log~\#1), the returndata bomb (Log~\#2), the
-        identical-token accounting collision (Log~\#4), and the reliance on a single allowlist for
-        the drain vector (Log~\#3) are all failures to think adversarially about state and value
-        rather than about the happy path. These are exactly the failures that are most dangerous in
-        a smart contract, because they lose funds silently.
-  \item[Assumptions that were true only when the code was written.] The largest cluster of
-        backend bugs (Logs \#7--\#11) share one root cause: the code was first written for a single
-        chain, and that assumption was silently encoded in caches and lookup tables that keyed
-        nothing. When the assumption was later invalidated (a second chain), the AI updated the
-        obvious call sites but not the hidden ones. AI does not spontaneously revisit its own prior
-        assumptions when the context shifts; it treats yesterday's simplification as today's
-        invariant.
-\end{description}
-
-\noindent A meta-lesson compounds both: AI-written code that \emph{passes its own tests} is not
-validated code. Most of the audited bugs sailed through the original happy-path suite, because the
-same blind spot that produced the bug also produced the test. The failures were caught by human
-value-flow review, adversarial test cases written deliberately against the AI's grain, and live
-multi-chain runs --- not by the AI checking its own work.
-
-\section{Recommendations for future AI-driven dApp development}
-\begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Invest in a durable, checked-in specification.} A file like \texttt{CLAUDE.md}
-        that states the architectural rule and non-negotiable invariants pays for itself many times
-        over: it makes the design persistent across sessions instead of re-argued in every prompt.
-  \item \textbf{Keep humans on the two blind spots.} Reserve human review for cross-transaction
-        state/value flows (especially every contract path that moves funds) and for auditing the
-        assumptions behind caches, lookup tables, and ``constant'' configuration. Ask explicitly,
-        of every change: \emph{what was assumed here that a future change could invalidate?}
-  \item \textbf{Test against the AI's grain.} Do not accept AI-authored tests as sufficient; write
-        adversarial cases (return bombs, degenerate inputs, multi-chain, native edge cases) that
-        target the failure modes the AI is prone to miss, and measure coverage so untested revert
-        branches cannot hide.
-  \item \textbf{Prove the real integration, not just mocks.} Fork tests with real provider calldata
-        and live smoke tests caught bugs that no mocked unit test could. For a dApp that settles
-        third-party calldata, the mock/real gap is where the money is.
-  \item \textbf{Prompt with mechanism, not just symptom.} Corrective prompts that named the
-        underlying mechanism and required a regression test reliably produced real fixes; prompts
-        that described only a symptom tended to produce plausible non-fixes.
+\section{Recommendations}
+\begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Design first, then delegate --- down to the interface.} Fix the high-level
+        architecture and invariants (here, the diagrams and \texttt{CLAUDE.md}) \emph{and} the
+        function signatures (parameters, types, return shapes) before engaging AI, so it fills in
+        bodies against fixed contracts rather than inventing APIs.
+  \item \textbf{Work test-first.} Decide the test that pins behaviour independently, then have AI
+        implement to it --- so the AI's blind spot cannot be baked into both code and test. Together
+        with interface-first design, this is specification-driven development plus TDD.
+  \item \textbf{Keep humans on the blind spots.} Review every fund-moving path for value flows, and
+        audit the assumptions behind caches and ``constant'' config; ask of each change: \emph{what
+        was assumed here that a later change could invalidate?}
+  \item \textbf{Prove the real integration.} Fork tests with real provider calldata and live smoke
+        tests caught bugs no mocked unit test could; for a dApp settling third-party calldata, the
+        mock/real gap is where the money is.
 \end{enumerate}
 
-\noindent In short, AI moved this project from zero to a broad, working, multi-chain system
-remarkably quickly, but the \emph{security} of that system came from human-led auditing directed
-precisely at where AI is weakest. Used that way --- AI for breadth, humans for adversarial depth
---- the combination was substantially more productive than either alone.
+\noindent In short, AI took the project from zero to a broad, working, multi-chain system remarkably
+quickly, but its \emph{security} came from human-led design and adversarial, test-first auditing
+aimed precisely at where AI is weakest --- AI for breadth, humans for depth.

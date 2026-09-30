@@ -3,81 +3,48 @@
 % Workflow + toolchain: which AI assistants/agents, custom scripts/spec files,
 % how AI fit into division of labor and decision-making.
 
-\section{AI coding assistants and agentic tools}
+\section{AI assistant and toolchain}
 The project was built primarily with \textbf{Claude Code}, Anthropic's agentic command-line
-coding assistant, running the Claude Opus model. Unlike an autocomplete plugin, Claude Code
-operates as an autonomous agent: it reads and edits files across the repository, runs shell
-commands (installing dependencies, executing test suites, invoking \texttt{forge}/\texttt{pytest}/
-\texttt{vitest}), inspects the results, and iterates --- all under human review at each step. This
-made it well suited to a \emph{polyglot monorepo} where a single feature (for example, adding a
-chain or a provider) cuts across Solidity, Python, and TypeScript simultaneously.
+assistant (Claude Opus). Unlike an autocomplete plugin, it reads and edits files across the repo,
+runs shell commands (\texttt{forge}/\texttt{pytest}/\texttt{vitest}), inspects results, and
+iterates --- all under human review. This suited a \emph{polyglot monorepo} where one feature (a
+new chain or provider) cuts across Solidity (Foundry, OpenZeppelin, Slither), Python (FastAPI,
+\texttt{uv}, \texttt{pytest}), and TypeScript (React/Vite, Wagmi/Viem, Vitest) at once.
 
-The supporting toolchain the AI drove is summarised in Table~\ref{tab:toolchain}.
-
-\begin{table}[htbp]
-  \centering
-  \caption{Toolchain, by tier, driven through Claude Code.}
-  \label{tab:toolchain}
-  \begin{tabular}{@{}p{0.20\textwidth}p{0.34\textwidth}p{0.34\textwidth}@{}}
-    \toprule
-    \textbf{Tier} & \textbf{Stack} & \textbf{Tooling} \\
-    \midrule
-    Frontend & React + Vite + TypeScript + Wagmi/Viem & npm workspaces, Vitest, \texttt{tsc}, Tailwind + shadcn/ui \\
-    Backend & Python 3.11 + FastAPI & \texttt{uv} (env + deps), \texttt{pytest} (+ \texttt{pytest-asyncio}, \texttt{pytest-cov}), \texttt{httpx} \\
-    Contracts & Solidity 0.8.24 + Foundry & \texttt{forge} (unit + fork tests, coverage), OpenZeppelin Contracts, Slither \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\section{Custom agents, spec files, and workflows}
-Rather than build a bespoke multi-agent pipeline, the team invested in \emph{specification files}
-that give the single agent durable, project-specific context. Three artefacts formed the AI's
-standing memory:
-
-\begin{description}[leftmargin=0pt,style=nextline]
-  \item[\texttt{CLAUDE.md} --- the standing project specification.] A checked-in file that Claude
-        Code loads automatically at the start of every session. It states the one architectural
-        rule (routing off-chain, contract settles only), the net-output ranking formula, the
-        monorepo layout and per-stack commands, and the non-negotiable conventions (integer
-        amounts everywhere; adapters must not add their own timeout or swallow errors because the
-        solver owns the race; any new external-call path in the router must keep the allowlist,
-        \texttt{nonReentrant}, balance-delta \texttt{minOut} check, and approval reset). This file
-        made the architectural rule \emph{persistent} across sessions rather than something a
-        prompt had to re-establish each time.
-  \item[\texttt{docs/architecture.md} --- the living design document.] The component diagram,
-        the provider-adapter pattern, the parallel-race and net-output strategy, the request
-        lifecycle sequence, the data model, and the security surface. It served both as a design
-        blueprint the AI generated against and as documentation kept in sync with the code.
-  \item[\texttt{docs/BACKLOG.md} --- milestones plus the Problems \& Vulnerability Log.] A task
-        board (milestones M0--M7) and, crucially, the audit log in the exact five-column format
-        the assignment requires (Chapter~\ref{ch:problems}). Every bug or vulnerability found
-        during development was recorded here \emph{as it was found}, so the audit report is a
-        distillation of a continuously maintained record rather than a retrospective
-        reconstruction.
+\section{Specification files as the AI's standing memory}
+Rather than a bespoke multi-agent pipeline, we invested in checked-in \emph{spec files} that give
+the single agent durable context:
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=1pt]
+  \item[\texttt{CLAUDE.md} --- standing specification.] Loaded automatically each session; states the
+        one architectural rule, the net-output formula, the monorepo layout/commands, and the
+        non-negotiable conventions (integer amounts; adapters own no timeout and never swallow
+        errors; any new router call path keeps the allowlist, \texttt{nonReentrant}, balance-delta
+        \texttt{minOut}, and approval reset). This made the design \emph{persistent} across sessions.
+  \item[\texttt{docs/architecture.md} --- living design doc.] Component diagram, adapter pattern,
+        race/ranking strategy, request lifecycle, data model, security surface.
+  \item[\texttt{docs/BACKLOG.md} --- milestones + Problems \& Vulnerability Log.] The audit log in
+        the exact five-column format the assignment requires, updated as each issue was found --- so
+        Chapter~\ref{ch:problems} distils a continuous record, not a retrospective reconstruction.
 \end{description}
 
-The assignment's audit obligation was itself encoded into \texttt{CLAUDE.md}, so the agent was
-instructed to log each discovered issue in \texttt{BACKLOG.md} as part of fixing it --- making
-auditability a first-class step in the workflow rather than an afterthought.
+\section{AI in the division of labour: human-directed, AI-executed, human-reviewed}
+Crucially, AI was engaged \emph{after} the team had done the design work. The high-level
+architecture --- the three tiers, the off-chain/on-chain split, and the diagrams in
+Chapter~\ref{ch:architecture} --- was decided and drawn by hand \emph{before} any AI tooling. The
+design was then taken down to the \emph{interface} level: for each unit the team specified the
+function signatures --- parameters, types, and return shape (for example the \texttt{SwapParams}
+struct and the \texttt{NormalizedQuote} fields) --- so the AI filled in bodies against fixed
+contracts rather than inventing APIs. Combined with writing the behaviour-pinning test first, this
+made the workflow effectively \textbf{specification-driven development plus TDD}: interfaces and
+expected behaviour were human-authored, and the LLM generated implementations to satisfy them.
 
-\section{AI in the division of labor and decision-making}
-The working loop was \textbf{human-directed, AI-executed, human-reviewed}. A typical cycle:
-
-\begin{enumerate}[leftmargin=1.4em]
-  \item A team member framed a milestone or fix as a task and pointed the agent at the relevant
-        spec (\texttt{CLAUDE.md}) and files.
-  \item Claude Code implemented across all affected tiers, wrote or updated tests, and ran the
-        suites, iterating until they passed.
-  \item The team reviewed the diff, interrogated the reasoning (especially on the contract and on
-        the value/gas math), and either accepted, corrected, or re-prompted.
-  \item Confirmed issues and their fixes were logged to \texttt{BACKLOG.md} with evidence.
-\end{enumerate}
-
-Architectural decisions --- the off-chain/on-chain split, the choice of providers, dropping 1inch
-from the roster, adopting router-mode settlement for bridges --- were made by the team; the AI
-supplied implementations, surfaced trade-offs, and occasionally proposed options, but did not
-have the final say. Testing was treated as the primary trust boundary: because the AI both writes
-and can rationalise its own code, a change was not considered done until an independently readable
-test pinned the intended behaviour. This division deliberately kept humans on the two activities
-where the audit later showed AI to be weakest: judging cross-transaction state and value flows,
-and questioning assumptions the AI had silently baked in.
+The working loop was disciplined, not hands-off: a member framed a task and pointed the agent at the
+relevant spec; Claude Code implemented across all tiers and ran the suites until green; the team then
+\emph{read every diff line by line} --- especially the contract and the value/gas math --- and
+accepted, corrected, or re-prompted, steering the agent back whenever it drifted from the spec or
+optimised only the path it had just written. Architectural decisions (the off-chain/on-chain split,
+provider roster, dropping 1inch, router-mode bridges) stayed with the team; the AI implemented and
+surfaced trade-offs. Testing was the trust boundary: because the AI both writes and rationalises its
+own code, nothing was accepted until an independently readable test pinned the behaviour ---
+deliberately keeping humans on the two activities the audit later showed AI to be weakest at
+(cross-transaction value flows, and questioning baked-in assumptions).

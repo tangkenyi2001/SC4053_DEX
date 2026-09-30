@@ -2,68 +2,35 @@
 \label{ch:prompts}
 % Formal spec files + representative prompt chains / iterations / context.
 
-\section{Formal specification files}
-Requirements were communicated to the AI through the durable specification files described in
-Chapter~\ref{ch:methodology}, not through one-off prompts alone. The most load-bearing is
-\texttt{CLAUDE.md}, which the agent reads at the start of every session; it encodes the one
-architectural rule, the ranking formula, and the per-tier conventions. Because it is checked into
-the repository, it kept every session consistent with the same design intent --- effectively a
-system prompt versioned alongside the code. \texttt{docs/architecture.md} supplied the structural
-blueprint (diagrams, adapter pattern, request lifecycle), and \texttt{docs/BACKLOG.md} supplied
-the current task context and the audit log. In practice a task prompt could be as short as
-``\emph{implement M2 in the backlog}'' because the standing specification carried the rest of the
-context.
-
-\section{Representative prompt chains}
-The following are representative of the prompt$\rightarrow$implementation$\rightarrow$review
-$\rightarrow$re-prompt iterations used throughout. They illustrate the two patterns that produced
-the best results: (i) an initial \emph{scaffolding} prompt grounded in the spec, and (ii) a
-\emph{corrective} prompt after human review caught a flaw.
-
-\subsection{Scaffolding the settlement contract}
-The initial contract prompt deliberately restated the architectural rule and the required guards
-so the AI did not invent on-chain routing:
+Requirements were communicated through the durable spec files of Chapter~\ref{ch:methodology}, not
+one-off prompts. \texttt{CLAUDE.md} --- read at the start of every session and versioned with the
+code --- acted as a system prompt keeping each session consistent with the same design intent, so a
+task prompt could be as short as ``\emph{implement M2 in the backlog}''. The examples below show the
+two patterns that worked best: a \emph{scaffolding} prompt grounded in the spec, and a
+\emph{corrective} prompt after review caught a flaw.
 
 \begin{lstlisting}[caption={Scaffolding prompt (contract).}]
-Implement AggregatorRouter per CLAUDE.md. It must NOT contain any routing/
-pathfinding. executeSwap(SwapParams) should: check deadline; require the target
-AND allowanceTarget to be on an owner-managed allowlist; pull tokenIn; JIT-approve
-the spender; call the provider calldata; measure output by balance delta and
-enforce minOut; reset the approval; refund unspent input; pay the user. Add
-nonReentrant, Pausable, and Ownable admin. Write Foundry tests for the happy path
-and every revert.
+Implement AggregatorRouter per CLAUDE.md. It must NOT contain any routing.
+executeSwap(SwapParams): check deadline; require target AND allowanceTarget on an
+owner allowlist; pull tokenIn; JIT-approve the spender; call the provider calldata;
+measure output by balance delta and enforce minOut; reset approval; refund unspent
+input; pay the user. Add nonReentrant, Pausable, Ownable. Write Foundry tests for
+the happy path and every revert.
 \end{lstlisting}
 
-This produced a working contract and a passing happy-path test on the first pass --- but human
-review of the value flows found that only the ERC-20 input path refunded leftovers; native ETH
-left in the contract was unrecoverable by the user. That triggered a corrective prompt:
+This produced a working contract and a passing happy-path test on the first pass --- but review of
+the value flows found only the ERC-20 path refunded leftovers; native ETH was lost (Log~\#1),
+triggering a corrective prompt:
 
-\begin{lstlisting}[caption={Corrective prompt (native-refund bug, Log~\#11).}]
+\begin{lstlisting}[caption={Corrective prompt (native-refund bug, Log~\#1).}]
 In executeSwap the dust refund only handles the ERC20 branch. On a native-in swap,
-any msg.value we don't forward -- and any ETH the target refunds mid-swap -- stays
-in the router and is lost to the user. Snapshot the native balance excluding
-msg.value, and after the call refund (balance - nativeBefore) to the caller when
-tokenOut != NATIVE. Add a test proving the user net-spends only the ETH the
-provider actually consumed and the router ends with zero balance.
+any msg.value we don't forward -- and any ETH the target refunds -- stays in the
+router and is lost. Snapshot native balance excluding msg.value; after the call
+refund (balance - nativeBefore) to the caller when tokenOut != NATIVE. Add a test
+proving the user net-spends only the ETH the provider consumed and the router ends 0.
 \end{lstlisting}
 
-\subsection{Multi-chain gas normalisation}
-When the single-chain backend was extended to four chains, a sequence of corrective prompts was
-needed because several assumptions that were correct on mainnet became silent ranking bugs once a
-second chain was queried (Logs \#6, \#8, \#10). A representative one:
-
-\begin{lstlisting}[caption={Corrective prompt (per-chain gas-price cache, Log~\#10).}]
-The live multi-chain smoke test shows an identical gas price (3.3633 gwei) for
-Ethereum, Arbitrum, and Base -- that's wrong; L2 gas is far lower. fetch_gas_price_wei
-caches one global value with no chain key, so within the TTL every chain after the
-first is served the first chain's price, corrupting net-output ranking silently. Key
-the cache by the RPC endpoint (which identifies the chain) and add a regression test.
-\end{lstlisting}
-
-\subsection{Context provided in each iteration}
-Effective prompts shared three properties, learned by iteration: they \emph{named the spec}
-(``per \texttt{CLAUDE.md}''), they \emph{described the observable symptom and the mechanism}
-rather than just ``fix the bug,'' and they \emph{required a regression test as part of the fix} so
-the correction was verifiable. Prompts that merely described a symptom without the mechanism, or
-that omitted the test requirement, tended to produce plausible-looking changes that did not
-actually close the hole --- a pattern discussed further in Chapter~\ref{ch:lessons}.
+Effective prompts shared three properties learned by iteration: they \emph{named the spec}, they
+\emph{described the symptom and the mechanism} (not just ``fix the bug''), and they \emph{required a
+regression test} as part of the fix. Prompts giving only a symptom tended to produce
+plausible-looking non-fixes --- a pattern revisited in Chapter~\ref{ch:lessons}.

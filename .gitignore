@@ -46,3 +46,21 @@ packages/contracts/lib/
 
 # Claude Code (share settings.json + commands; keep personal local settings out)
 .claude/settings.local.json
+
+# Overleaf Connect
+.overleafconnect
+*.aux
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+*.out
+*.toc
+*.pdf
+*.nav
+*.snm
+*.vrb
+*.lot
+*.lof
+%OUTDIR%/
