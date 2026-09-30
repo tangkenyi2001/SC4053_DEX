@@ -9,13 +9,14 @@ current diff. Because the interfaces were fixed, a scaffolding prompt could just
 implement against them:
 
 \begin{lstlisting}[caption={Scaffolding prompt (contract).}]
-Implement AggregatorRouter per CLAUDE.md, using the SwapParams struct as given
-(do not change the signature). executeSwap must NOT contain any routing: check
-the deadline; require target and allowanceTarget on the owner allowlist; pull
-tokenIn; approve the spender; call the provider calldata; measure output by
-balance delta and enforce minOut; reset approval; refund unspent input; pay the
-user. Add nonReentrant, Pausable, Ownable, and Foundry tests for the happy path
-and every revert.
+Implement AggregatorRouter per CLAUDE.md, using the SwapParams
+struct as given (do not change the signature). executeSwap must
+NOT contain any routing: check the deadline; require target and
+allowanceTarget on the owner allowlist; pull tokenIn; approve the
+spender; call the provider calldata; measure output by balance
+delta and enforce minOut; reset approval; refund unspent input;
+pay the user. Add nonReentrant, Pausable, Ownable, and Foundry
+tests for the happy path and every revert.
 \end{lstlisting}
 
 Review then caught bugs the AI missed (e.g. native ETH not refunded, Log~\#1), which we fixed with
