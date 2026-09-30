@@ -82,8 +82,15 @@ Suite result: ok. 1 passed; 0 failed; 0 skipped
   \item[Fix] Defense-in-depth: reject any swap where \texttt{target}/\texttt{allowanceTarget} equals
         \texttt{tokenIn} (\texttt{InvalidTarget}); same guard on \texttt{executeBridge}.
   \item[Evidence] \texttt{test\_RevertWhen\_TargetEqualsTokenIn} and its \texttt{AllowanceTarget}
-        counterpart pass.
+        counterpart craft a swap that mis-uses \texttt{tokenIn} as the settlement call/spender and
+        assert it reverts with \texttt{InvalidTarget}; both pass (Listing~\ref{lst:ev-drain}).
 \end{description}
+\begin{lstlisting}[caption={Passing defense-in-depth guards against the approval-drain vector (\texttt{forge test -vv}, 2026-09-30).},label={lst:ev-drain}]
+Ran 2 tests for test/AggregatorRouterHardening.t.sol:AggregatorRouterHardeningTest
+[PASS] test_RevertWhen_AllowanceTargetEqualsTokenIn() (gas: 106149)
+[PASS] test_RevertWhen_TargetEqualsTokenIn() (gas: 105799)
+Suite result: ok. 2 passed; 0 failed; 0 skipped
+\end{lstlisting}
 
 \subsection*{Major issue 3: single-chain assumptions corrupt net-output ranking (Logs \#6, \#10)}
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
