@@ -18,39 +18,54 @@ routing quality comes from competition between providers.
 ```mermaid
 graph TD
   subgraph Client
-    UI["Frontend<br/>React + Vite + Wagmi/Viem"]
-    Wallet["Browser Wallet<br/>(MetaMask / Rabby)"]
+    UI["Frontend"]
+    Wallet["Wallet"]
   end
 
-  subgraph OffChain["Off-Chain Backend (FastAPI)"]
-    API["/quote endpoint/"]
-    Solver["Parallel Solver<br/>race + timeout/fallback"]
-    Ranker["Net-Output Ranker<br/>amount_out − gas"]
-    Payload["Payload Constructor<br/>minOut, deadline"]
-    subgraph Providers["Provider Adapters"]
-      Fynd["fynd (internal, Tycho)"]
-      Okx["OKX API"]
-      OneInch["1inch API"]
+  subgraph Backend["Backend (FastAPI)"]
+    API["FastAPI Server"]
+    Solver["Solver"]
+    subgraph Adapters
+      direction LR
+      Fynd["fynd"]
+      Okx["okx"]
+      Binance["binance"]
+      ZeroX["zerox"]
+      Lifi["lifi"]
     end
   end
 
-  subgraph OnChain["Ethereum"]
-    Router["AggregatorRouter<br/>(our contract)"]
-    Target["Winning provider's<br/>settlement contract"]
-    Pools["DEX pools / liquidity"]
+  subgraph Sources
+    direction LR
+    Tycho
+    OkxAPI["OKX"]
+    BinAPI["Binance"]
+    ZxAPI["ZeroX"]
+    LifiAPI["LIFI"]
   end
 
-  UI -->|POST /quote| API
-  API --> Solver
-  Solver --> Fynd & Okx & OneInch
-  Fynd & Okx & OneInch --> Ranker
-  Ranker --> Payload --> API
-  API -->|winning payload| UI
-  UI -->|executeSwap tx| Wallet
-  Wallet --> Router
-  Router -->|forward calldata| Target
-  Target --> Pools
-  Router -->|tokenOut| Wallet
+  subgraph Chain["On-chain (Ethereum)"]
+    subgraph Router["AggregatorRouter — settlement only"]
+      direction TB
+      Check["1 · Check<br/>deadline · target allowlisted"]
+      Exec["2 · Take tokens · call allowlisted target"]
+      Payout["3 · Verify output ≥ minOut · pay user"]
+      Check --> Exec --> Payout
+    end
+    Target["Provider's settlement<br/>contract (allowlisted)"]
+    Pools[("DEX Pools")]
+  end
+
+  UI --> API --> Solver --> Adapters
+  Fynd --> Tycho
+  Okx --> OkxAPI
+  Binance --> BinAPI
+  ZeroX --> ZxAPI
+  Lifi --> LifiAPI
+  Solver --> API
+  UI --> Wallet --> Check
+  Exec --> Target --> Pools
+  Payout -.tokenOut.-> Wallet
 ```
 
 | Component | Responsibility |
@@ -58,7 +73,50 @@ graph TD
 | **Frontend** (`apps/frontend`) | Token pair + amount + slippage/deadline input, wallet connection, quote transparency (winner, output, price impact, gas), and sending the `executeSwap` tx with the backend-supplied calldata. |
 | **Backend engine** (`apps/backend`) | Fan out to all providers concurrently with per-provider timeout/fallback, normalize + rank by net output, and build the executable payload (`targetContract`, `calldata`, `value`, `minimumOutput`, `deadline`). |
 | **Provider adapters** | One per source. `fynd` is our internal Tycho-based router (runs on our hardware); OKX/1inch are external aggregator APIs. Each normalizes to a common `NormalizedQuote`. |
-| **AggregatorRouter** (`packages/contracts`) | The deployed smart contract. Takes custody of input, executes provider calldata against an **allowlisted** target, enforces `minOut`/`deadline`, guards reentrancy, resets approvals, refunds dust, pays out. |
+| **AggregatorRouter** (`packages/contracts`) | The deployed smart contract. Validates inputs (non-zero `amountIn`, distinct `tokenIn`/`tokenOut`, `target`/`allowanceTarget` allowlisted **and** `≠ tokenIn`), takes custody, JIT-approves the spender, executes provider calldata against an **allowlisted** target with a **bounded revert-data copy**, enforces `minOut`/`deadline`, guards reentrancy (`nonReentrant`, `Pausable`), resets approvals, refunds unspent ERC20 **and** native, takes fee, pays out. Admin surface uses **two-step ownership** (`Ownable2Step`). |
+
+### Provider adapter pattern
+
+Each quote source is wrapped in an **adapter** that conforms to one target interface, so the solver
+depends only on the abstraction and never on any concrete source. Adding or removing a provider
+means adding an adapter and registering it in `build_providers` — no solver changes.
+
+```mermaid
+classDiagram
+  class Provider {
+    <<abstract>>
+    +str name
+    +get_quote(req) NormalizedQuote
+  }
+
+  class FyndProvider
+  class OkxProvider
+  class ZeroExProvider
+  class BinanceProvider
+  class LifiProvider
+
+  Provider <|-- FyndProvider
+  Provider <|-- OkxProvider
+  Provider <|-- ZeroExProvider
+  Provider <|-- BinanceProvider
+  Provider <|-- LifiProvider
+
+  Solver ..> Provider : depends on interface
+
+  FyndProvider ..> Tycho : delegates
+  OkxProvider ..> OKX_API : delegates
+  ZeroExProvider ..> ZeroX_API : delegates
+  BinanceProvider ..> Binance_API : delegates
+  LifiProvider ..> LIFI_API : delegates
+```
+
+- **`Provider`** (`app/providers/base.py`) is the target interface: one method, `get_quote(req) →
+  NormalizedQuote`.
+- The five concrete adapters **realize** that interface, each **delegating** to a different adaptee
+  (fynd → Tycho on our hardware; the rest → external aggregator APIs) and translating its response
+  into the common `NormalizedQuote`.
+- The **Solver** codes to the abstraction (dependency inversion), which is what keeps the parallel
+  race and net-output ranking source-agnostic.
 
 ## 3. Off-chain optimization strategy
 
@@ -117,10 +175,12 @@ sequenceDiagram
   User->>FE: click Swap
   FE->>WAL: executeSwap(SwapParams)
   WAL->>RT: tx with provider calldata
-  RT->>RT: check deadline, target allowlist; pull tokenIn
-  RT->>TG: call{value}(callData)
+  RT->>RT: validate deadline, amountIn>0, tokenIn≠tokenOut,<br/>target/allowanceTarget allowlisted & ≠ tokenIn
+  RT->>RT: snapshot balances; pull tokenIn; JIT-approve allowanceTarget
+  RT->>TG: call{value}(callData) [bounded revert-data]
   TG-->>RT: tokenOut
-  RT->>RT: require received ≥ minOut; reset approval; refund dust; take fee
+  RT->>RT: reset approval; refund unspent tokenIn + leftover ETH
+  RT->>RT: measure output delta ≥ minOut; take fee; pay user
   RT-->>User: tokenOut
 ```
 
@@ -141,7 +201,23 @@ end to end (JSON → Pydantic → viem `BigInt`) — never floats — to preserv
 
 ## 7. Security considerations
 
-See `packages/contracts/README.md` for the full router security surface (allowlisted targets,
-reentrancy guard, balance-delta output check, approval reset, deadline). Every issue found during
-development is logged in [`BACKLOG.md`](BACKLOG.md)'s Problems & Vulnerability Log, in the exact
-format the AI Audit Report requires (`proj_req.md §2.2`).
+The router's defense surface (see `packages/contracts/README.md` for the full write-up):
+
+- **Allowlisted targets** — `target` and `allowanceTarget` must be owner-approved; as
+  defense-in-depth, either equal to `tokenIn` is rejected (`InvalidTarget`), closing the
+  `target == token` + `transferFrom` approval-drain vector even if a token were mis-allowlisted.
+- **Balance-delta output check** — measured output (never the provider's claimed output) must
+  clear `minOut`, which also makes fee-on-transfer / rebasing **input** tokens safe (the true
+  unspent amount is refunded).
+- **No standing state** — `executeSwap` is atomic and `nonReentrant`; the input approval is granted
+  just-in-time and reset to zero, and every unspent input (ERC20 **and** native) is refunded, so the
+  router never holds standing balances or allowances between transactions.
+- **Input validation** — non-zero `amountIn`, distinct `tokenIn`/`tokenOut`, and strict native-value
+  accounting (`InvalidNativeValue`).
+- **Returndata-bomb guard** — a failed target call copies at most `MAX_RETURNDATA` (256) bytes of
+  revert data, so a misbehaving target can't grief the caller's gas.
+- **Deadline** enforced on-chain; **`Pausable`** kill-switch; **two-step ownership**
+  (`Ownable2Step`) on the admin surface (allowlist / fee / pause / rescue).
+
+Every issue found during development is logged in [`BACKLOG.md`](BACKLOG.md)'s Problems &
+Vulnerability Log, in the exact format the AI Audit Report requires (`proj_req.md §2.2`).

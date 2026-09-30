@@ -14,5 +14,29 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    setupFiles: ["./src/test/setup.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "lcov", "json-summary"],
+      include: ["src/**"],
+      exclude: [
+        // Non-logic / glue excluded from the coverage denominator (see plan).
+        "src/components/ui/**",
+        "src/abi/**",
+        "src/assets/**",
+        "src/test/**",
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/wagmi.ts",
+        "src/vite-env.d.ts",
+        "src/types/**",
+        // Wallet/wagmi-heavy components: covered by e2e/manual, not unit tests.
+        "src/components/WalletConnect.tsx",
+        "src/components/SwapButton.tsx",
+        "src/components/BridgeButton.tsx",
+        "src/components/TokenSelect.tsx",
+        "**/*.test.{ts,tsx}",
+      ],
+    },
   },
 });

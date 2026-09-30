@@ -20,6 +20,18 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
+# Coverage reports (all stacks)
+.coverage
+.coverage.*
+coverage/
+coverage.json
+htmlcov/
+lcov.info
+*.lcov
+coverage-final.json
+coverage-summary.md
+coverage-report.txt
+
 # Foundry / contracts
 packages/contracts/out/
 packages/contracts/cache/

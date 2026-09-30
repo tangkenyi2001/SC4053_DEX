@@ -118,3 +118,20 @@ async def test_okx_uses_request_chain_and_caches_spender_per_chain():
     # Fetched once per chain (2x), not reused across chains.
     assert approve.call_count == 2
     assert set(provider._approve_spender) == {8453, 56}
+
+
+async def test_okx_reuses_cached_spender_on_same_chain():
+    # Second quote on the SAME chain must reuse the cached spender (no second approve fetch).
+    async with respx.mock:
+        respx.get(url__startswith=f"{OKX}/api/v6/dex/aggregator/swap").mock(
+            return_value=httpx.Response(200, json=SWAP_RESPONSE)
+        )
+        approve = respx.get(
+            url__startswith=f"{OKX}/api/v6/dex/aggregator/approve-transaction"
+        ).mock(return_value=httpx.Response(200, json=APPROVE_RESPONSE))
+        async with httpx.AsyncClient() as client:
+            provider = OkxProvider(_settings(), client)
+            req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", chain_id=1, slippage_bps=50)
+            await provider.get_quote(req)
+            await provider.get_quote(req)
+    assert approve.call_count == 1  # cache hit on the second quote

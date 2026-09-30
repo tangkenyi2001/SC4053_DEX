@@ -157,6 +157,22 @@ async def test_solve_bridge_ranks_by_min_amount_out_and_drops_failures():
     assert len(errors) == 1
 
 
+async def test_solve_bridge_drops_timed_out_provider_and_keeps_error():
+    import asyncio
+
+    class _SlowBridge(BridgeProvider):
+        def __init__(self) -> None:
+            self.name = "slow"
+
+        async def get_bridge_quote(self, req: BridgeRequest) -> BridgeQuote:  # type: ignore[override]
+            await asyncio.sleep(0.2)
+            return _bq("slow", "999")
+
+    ranked, errors = await solve_bridge([_SlowBridge()], REQ, timeout_s=0.02)
+    assert ranked == []
+    assert len(errors) == 1 and isinstance(errors[0], TimeoutError)
+
+
 async def test_is_rate_limited_detects_429():
     import httpx as _httpx
 
