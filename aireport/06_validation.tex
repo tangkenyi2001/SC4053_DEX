@@ -8,8 +8,9 @@ Because we were working with AI, we needed a way to validate the code generated,
 Hence, we designed the intended behaviour of a unit (especially each contract path and the
 net-output/gas math) which was pinned by a test \emph{before or alongside} the implementation, and the AI
 was told to make that test pass rather than to write the code and its tests together. This mattered
-because an AI that writes both in one pass tends to bake the same blind spot into each; deciding the
-test first is what caught, and now guards against, the defects in Chapter~\ref{ch:problems}.
+because an AI that writes both in one pass tends to miss the same blind spot into each; deciding the
+test first is what caught, and now guards against, the defects in Chapter~\ref{ch:problems}. 
+How can you ask an LLM to check itself?
 
 \section{Validation methods}
 We validated the code in the four ways the brief asks for.
