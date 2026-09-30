@@ -9,6 +9,9 @@ interface Props {
   route: RouteInfo;
   sourceAddr: string;
   targetAddr: string;
+  /** Resolve a token address to a logo (e.g. from the wide LI.FI list); falls back to the curated
+   *  registry. Lets route nodes show real icons for non-curated tokens, like the token picker. */
+  resolveLogo?: (address?: string) => string | undefined;
   className?: string;
 }
 
@@ -23,7 +26,7 @@ function splitLabel(split: number): string {
  * connected by orthogonal lines with the split % inline in the fan-out line.
  * Hand-rolled SVG — matches an aggregator's route view with no graph dependency.
  */
-export function RouteGraph({ route, sourceAddr, targetAddr, className }: Props) {
+export function RouteGraph({ route, sourceAddr, targetAddr, resolveLogo, className }: Props) {
   const layout = useMemo(
     () => layoutRoute(route.hops, sourceAddr, targetAddr),
     [route, sourceAddr, targetAddr],
@@ -95,7 +98,7 @@ export function RouteGraph({ route, sourceAddr, targetAddr, className }: Props) 
 
       {/* nodes */}
       {layout.nodes.map((n) => {
-        const logo = logoFor(n.tokenAddr);
+        const logo = resolveLogo?.(n.tokenAddr) ?? logoFor(n.tokenAddr);
         const showLogo = logo && !failedLogos.has(n.id);
         return (
           <g key={n.id}>
