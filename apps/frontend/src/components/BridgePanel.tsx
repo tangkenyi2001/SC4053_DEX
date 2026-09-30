@@ -133,8 +133,9 @@ export function BridgePanel() {
           <div className="my-auto">
             {/* From */}
             <div className="rounded-xl border border-border bg-background p-4">
-              <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-                <span>From</span>
+              {/* network header — separated from the amount zone by a divider */}
+              <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
+                <span className="text-xs font-medium text-muted-foreground">From</span>
                 <ChainSelect value={fromChainId} onChange={changeFromChain} />
               </div>
               <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
@@ -180,8 +181,9 @@ export function BridgePanel() {
 
             {/* To */}
             <div className="rounded-xl border border-border bg-background p-4">
-              <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-                <span>To</span>
+              {/* network header — separated from the amount zone by a divider */}
+              <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
+                <span className="text-xs font-medium text-muted-foreground">To</span>
                 <ChainSelect value={toChainId} onChange={changeToChain} />
               </div>
               <div className="mb-2 text-xs text-muted-foreground">You receive (estimated)</div>

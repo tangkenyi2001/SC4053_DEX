@@ -26,10 +26,15 @@ export default function App() {
   // The active chain FOLLOWS the connected wallet (single source of truth) so there's no "switch
   // network" mismatch; `pickedChain` only drives the UI while disconnected.
   const [pickedChain, setPickedChain] = useState<number>(DEFAULT_CHAIN_ID);
-  const chainId = isConnected && CHAINS_BY_ID[walletChainId] ? walletChainId : pickedChain;
+  const chainId =
+    isConnected && CHAINS_BY_ID[walletChainId] ? walletChainId : pickedChain;
 
-  const [tokenIn, setTokenIn] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[0]);
-  const [tokenOut, setTokenOut] = useState<TokenInfo>(() => defaultPair(DEFAULT_CHAIN_ID)[1]);
+  const [tokenIn, setTokenIn] = useState<TokenInfo>(
+    () => defaultPair(DEFAULT_CHAIN_ID)[0],
+  );
+  const [tokenOut, setTokenOut] = useState<TokenInfo>(
+    () => defaultPair(DEFAULT_CHAIN_ID)[1],
+  );
   const [amount, setAmount] = useState("");
   const [slippageBps, setSlippageBps] = useState(50);
   const [deadlineSeconds, setDeadlineSeconds] = useState(600);
@@ -74,16 +79,27 @@ export default function App() {
       deadline_seconds: deadlineSeconds,
       taker: address,
     };
-  }, [amount, tokenIn, tokenOut, chainId, slippageBps, deadlineSeconds, address]);
+  }, [
+    amount,
+    tokenIn,
+    tokenOut,
+    chainId,
+    slippageBps,
+    deadlineSeconds,
+    address,
+  ]);
 
   const { data: quote, isLoading, isFetching, error } = useQuote(request);
 
-  // Output shown in the form follows the chosen route (winner unless the user picked another).
-  const chosenOutput = useMemo(() => {
+  // The route shown in the form follows the user's pick (winner unless they chose another).
+  const chosen = useMemo(() => {
     if (!quote) return undefined;
-    return quote.candidates.find((c) => c.provider === selectedProvider)?.amount_out
-      ?? quote.expected_output;
+    return (
+      quote.candidates.find((c) => c.provider === selectedProvider) ??
+      quote.winner
+    );
   }, [quote, selectedProvider]);
+  const chosenOutput = chosen?.amount_out ?? quote?.expected_output;
 
   function flip() {
     setTokenIn(tokenOut);
@@ -97,10 +113,12 @@ export default function App() {
           <div className="grid size-8 place-items-center rounded-lg bg-primary/15 text-primary">
             <Sparkles className="size-4" />
           </div>
-          <span className="font-semibold">Meta-DEX Aggregator</span>
+          <span className="font-semibold">Alpha Force DEX</span>
         </div>
         <div className="flex items-center gap-2">
-          {mode === "swap" && <ChainSelect value={chainId} onChange={handleChainChange} />}
+          {mode === "swap" && (
+            <ChainSelect value={chainId} onChange={handleChainChange} />
+          )}
           <WalletConnect />
         </div>
       </header>
@@ -110,79 +128,89 @@ export default function App() {
         {mode === "bridge" ? (
           <BridgePanel />
         ) : (
-        <>
-        {/* Top row: swap form + best-execution card */}
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          {/* Left: swap form */}
-          <section className="flex flex-col">
-            <SwapForm
-              className="flex-1"
-              chainId={chainId}
-              tokenIn={tokenIn}
-              tokenOut={tokenOut}
-              amount={amount}
-              expectedOutput={chosenOutput}
-              isQuoting={isLoading}
-              slippageBps={slippageBps}
-              deadlineSeconds={deadlineSeconds}
-              onAmountChange={setAmount}
-              onTokenInChange={setTokenIn}
-              onTokenOutChange={setTokenOut}
-              onFlip={flip}
-              onSlippageChange={setSlippageBps}
-              onDeadlineChange={setDeadlineSeconds}
-            />
-            <SwapButton
-              chainId={chainId}
-              request={request}
-              quote={quote}
-              tokenIn={tokenIn}
-              selectedProvider={selectedProvider}
-              slippageBps={slippageBps}
-            />
-          </section>
+          <>
+            {/* Top row: swap form + best-execution card */}
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              {/* Left: swap form */}
+              <section className="flex flex-col">
+                <SwapForm
+                  className="flex-1"
+                  chainId={chainId}
+                  tokenIn={tokenIn}
+                  tokenOut={tokenOut}
+                  amount={amount}
+                  expectedOutput={chosenOutput}
+                  isQuoting={isLoading}
+                  slippageBps={slippageBps}
+                  deadlineSeconds={deadlineSeconds}
+                  onAmountChange={setAmount}
+                  onTokenInChange={setTokenIn}
+                  onTokenOutChange={setTokenOut}
+                  onFlip={flip}
+                  onSlippageChange={setSlippageBps}
+                  onDeadlineChange={setDeadlineSeconds}
+                />
+                <SwapButton
+                  chainId={chainId}
+                  request={request}
+                  quote={quote}
+                  tokenIn={tokenIn}
+                  selectedProvider={selectedProvider}
+                  slippageBps={slippageBps}
+                />
+              </section>
 
-          {/* Right: best-execution card (winner only) */}
-          <section>
-            {error ? (
-              <PanelMessage tone="error">
-                <AlertCircle className="size-5" />
-                {humanizeQuoteError(error)}
-              </PanelMessage>
-            ) : quote ? (
-              <ProviderPanel
+              {/* Right: best-execution card (winner only) */}
+              <section>
+                {error ? (
+                  <PanelMessage tone="error">
+                    <AlertCircle className="size-5" />
+                    {humanizeQuoteError(error)}
+                  </PanelMessage>
+                ) : quote ? (
+                  <ProviderPanel
+                    quote={quote}
+                    tokenOut={tokenOut}
+                    isUpdating={isFetching}
+                    selectedProvider={selectedProvider}
+                    onSelect={setSelectedProvider}
+                  />
+                ) : isLoading ? (
+                  <PanelMessage>
+                    <Loader2 className="size-5 animate-spin" />
+                    Racing providers…
+                  </PanelMessage>
+                ) : (
+                  <PanelMessage>
+                    Enter an amount to see the best route.
+                  </PanelMessage>
+                )}
+              </section>
+            </div>
+
+            {/* Full-width: fynd/Tycho route (Framing A) */}
+            {quote && !error && (
+              <RoutePanel
                 quote={quote}
                 tokenIn={tokenIn}
                 tokenOut={tokenOut}
-                amountIn={request?.amount_in ?? "0"}
-                isUpdating={isFetching}
-                selectedProvider={selectedProvider}
-                onSelect={setSelectedProvider}
-                slippageBps={slippageBps}
+                chainId={chainId}
               />
-            ) : isLoading ? (
-              <PanelMessage>
-                <Loader2 className="size-5 animate-spin" />
-                Racing providers…
-              </PanelMessage>
-            ) : (
-              <PanelMessage>Enter an amount to see the best route.</PanelMessage>
             )}
-          </section>
-        </div>
-
-        {/* Full-width: fynd/Tycho route (Framing A) */}
-        {quote && !error && (
-          <RoutePanel quote={quote} tokenIn={tokenIn} tokenOut={tokenOut} chainId={chainId} />
-        )}
-        </>
+          </>
         )}
       </main>
     </div>
   );
 }
 
-function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
+function ModeTabs({
+  mode,
+  onChange,
+}: {
+  mode: Mode;
+  onChange: (m: Mode) => void;
+}) {
   return (
     <div className="inline-flex rounded-xl border border-border bg-card p-1">
       {(["swap", "bridge"] as const).map((m) => (
@@ -192,7 +220,9 @@ function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void 
           onClick={() => onChange(m)}
           className={cn(
             "rounded-lg px-5 py-1.5 text-sm font-semibold capitalize transition-colors",
-            mode === m ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+            mode === m
+              ? "bg-secondary text-foreground"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           {m}

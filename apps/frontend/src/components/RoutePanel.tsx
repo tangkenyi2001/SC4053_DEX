@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Info, Route as RouteIcon } from "lucide-react";
+import { Info } from "lucide-react";
 import type { QuoteResponse } from "@/types/quote";
 import type { TokenInfo } from "@/lib/tokens";
 import { providerLabel } from "@/lib/providers";
@@ -46,15 +46,12 @@ export function RoutePanel({ quote, tokenIn, tokenOut, chainId }: Props) {
   return (
     <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <RouteIcon className="size-4 text-muted-foreground" />
-          <span className="text-base font-semibold">
-            AlphaForce Route{" "}
-            <span className="text-sm font-normal text-muted-foreground">
-              ({winnerIsFynd ? "Winning Route" : "For Reference"})
-            </span>
+        <h2 className="text-base font-semibold">
+          AlphaForce Route{" "}
+          <span className="text-sm font-normal text-muted-foreground">
+            ({winnerIsFynd ? "Winning Route" : "For Reference"})
           </span>
-        </div>
+        </h2>
         <Dialog>
           <DialogTrigger className="text-xs font-medium text-primary hover:underline">
             Expand
