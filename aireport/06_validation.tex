@@ -37,11 +37,9 @@ We validated the code in the four ways the brief asks for.
 \end{description}
 
 \section{Coverage results}
-Coverage is measured and consolidated across all three stacks (\texttt{npm run coverage}, run of
-2026-09-30): the \textbf{backend} at \textbf{100.0\%} line coverage (99 tests over solver, pricing,
-payload, endpoints, and all five adapters + bridge); the \textbf{contract} at \textbf{100.0\%}
-\emph{line and branch} coverage (56 unit + 4 fork tests); and the \textbf{frontend} at
-\textbf{99.7\%} (130 tests). Full branch coverage on the contract matters because the audited bugs
+Coverage is measured and consolidated across all three stacks with \texttt{npm run coverage}
+(Table~\ref{tab:coverage}, run of 2026-09-30). Full branch coverage on the contract matters because
+the audited bugs
 lived in revert branches that line coverage alone can miss. We treat coverage as \emph{insurance,
 not proof}: almost every bug in Chapter~\ref{ch:problems} passed the AI's original happy-path tests,
 so reliability came from the adversarial, test-first cases above, with coverage only ensuring they
