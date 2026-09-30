@@ -21,7 +21,10 @@ pay the user.
 
 Despite using TDD, our own test suite still had blind spots, so the code could pass
 every written test and still be wrong (e.g. native ETH not refunded, Log~\#11, which no test
-covered). Human review caught these when we reviewed the code generated, and each fix was verified with a new test through a
-short corrective prompt naming the symptom and the mechanism. We then caught further bugs by
+covered). Human review caught these when we reviewed the code generated, and each fix was verified with a new
+test through a short corrective prompt naming both the symptom and the mechanism. Naming the
+mechanism mattered: a symptom-only prompt (``this swap loses ETH'') tended to produce a
+plausible-looking non-fix, whereas naming the mechanism (the missing native-refund branch) got a
+correct one. We then caught further bugs by
 deliberately improving test coverage afterwards, adding cases for the paths the AI's original tests
 had left out.
