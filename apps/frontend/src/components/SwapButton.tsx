@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { useAccount, useChainId, useConnect, useSwitchChain, useWaitForTransactionReceipt } from "wagmi";
+import {
+  useAccount,
+  useChainId,
+  useConnect,
+  useReadContract,
+  useSwitchChain,
+  useWaitForTransactionReceipt,
+  useWriteContract,
+} from "wagmi";
+import { erc20Abi } from "viem";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useExecuteSwap } from "@/hooks/useExecuteSwap";
@@ -19,18 +28,34 @@ interface Props {
 }
 
 export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider, slippageBps }: Props) {
-  const { isConnected } = useAccount();
+  const { address, isConnected } = useAccount();
   const { connect, connectors } = useConnect();
   const connectedChainId = useChainId();
   const { switchChain } = useSwitchChain();
   const { execute, isPending } = useExecuteSwap();
-  const balance = useTokenBalance(tokenIn.address);
+  const { writeContractAsync, isPending: isApproving } = useWriteContract();
+  const balance = useTokenBalance(tokenIn.address, chainId);
+  const router = routerAddressFor(chainId);
 
   const [txHash, setTxHash] = useState<`0x${string}` | undefined>();
-  const receipt = useWaitForTransactionReceipt({ hash: txHash });
+  const [approveHash, setApproveHash] = useState<`0x${string}` | undefined>();
+  const receipt = useWaitForTransactionReceipt({ hash: txHash, chainId });
+  const approveReceipt = useWaitForTransactionReceipt({ hash: approveHash, chainId });
   const toastId = useRef<string | number | undefined>();
 
-  // Surface tx lifecycle as toasts with an explorer link (for the quoted chain).
+  // Allowance the router needs to pull tokenIn via transferFrom (approve the router, not the
+  // provider spender — the router takes custody, then approves the provider internally).
+  const allowanceQuery = useReadContract({
+    abi: erc20Abi,
+    address: tokenIn.address as `0x${string}`,
+    functionName: "allowance",
+    args: address && router ? [address, router] : undefined,
+    chainId,
+    query: { enabled: Boolean(isConnected && router && address) },
+  });
+  const allowance = allowanceQuery.data as bigint | undefined;
+
+  // Swap tx lifecycle as toasts with an explorer link (for the quoted chain).
   useEffect(() => {
     if (!txHash) return;
     const url = explorerTxUrl(chainId, txHash);
@@ -53,13 +78,24 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
     }
   }, [txHash, chainId, receipt.isLoading, receipt.isSuccess, receipt.isError]);
 
-  const routerConfigured = Boolean(routerAddressFor(chainId));
+  // After an approval confirms, re-read the allowance so the button flips to "Swap".
+  useEffect(() => {
+    if (approveReceipt.isSuccess) {
+      allowanceQuery.refetch();
+      setApproveHash(undefined);
+      toast.success(`${tokenIn.symbol} approved`);
+    }
+  }, [approveReceipt.isSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const routerConfigured = Boolean(router);
   const wrongNetwork = isConnected && connectedChainId !== chainId;
   const hasAmount = Boolean(request && quote);
   const insufficient =
     hasAmount && balance !== undefined && request
       ? balance.value < BigInt(request.amount_in)
       : false;
+  const needsApproval =
+    hasAmount && request && allowance !== undefined ? allowance < BigInt(request.amount_in) : false;
 
   // Decide the single most relevant action/label.
   let label = "Swap";
@@ -81,9 +117,32 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
   } else if (insufficient) {
     label = `Insufficient ${tokenIn.symbol}`;
     disabled = true;
-  } else if (isPending || receipt.isLoading) {
-    label = receipt.isLoading ? "Confirming…" : "Check wallet…";
+  } else if (isApproving || isPending || receipt.isLoading || approveReceipt.isLoading) {
+    label = receipt.isLoading
+      ? "Confirming…"
+      : approveReceipt.isLoading
+        ? "Approving…"
+        : "Check wallet…";
     disabled = true;
+  } else if (needsApproval) {
+    label = `Approve ${tokenIn.symbol}`;
+  }
+
+  async function onApprove() {
+    if (!request || !router) return;
+    try {
+      setApproveHash(
+        await writeContractAsync({
+          abi: erc20Abi,
+          address: tokenIn.address as `0x${string}`,
+          functionName: "approve",
+          args: [router, BigInt(request.amount_in)],
+          chainId,
+        }),
+      );
+    } catch (e) {
+      toast.error(humanizeSwapError(e));
+    }
   }
 
   async function onSwap() {
@@ -104,7 +163,7 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
       size="lg"
       className="mt-4 w-full text-base"
       disabled={disabled}
-      onClick={action ?? onSwap}
+      onClick={action ?? (needsApproval ? onApprove : onSwap)}
     >
       {label}
     </Button>
