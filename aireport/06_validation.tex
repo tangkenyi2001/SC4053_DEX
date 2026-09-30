@@ -4,25 +4,37 @@
 % testnet simulation.
 
 \section{Test-driven development}
-Because the code was AI-generated, testing was the primary trust boundary, and we worked
+Because the code was AI-generated, testing was our main check on it, and we worked
 \textbf{test-first}: the intended behaviour of a unit (especially each contract path and the
-net-output/gas math) was pinned by a test \emph{before or alongside} the implementation, and the
-AI was directed to make that test pass rather than to write code and tests together. This mattered
-specifically because an AI that writes code and its tests in one pass tends to encode the same blind
-spot in both; deciding the test independently first is what caught, and now guards against, the
-defects in Chapter~\ref{ch:problems}.
+net-output/gas math) was pinned by a test \emph{before or alongside} the implementation, and the AI
+was told to make that test pass rather than to write the code and its tests together. This mattered
+because an AI that writes both in one pass tends to bake the same blind spot into each; deciding the
+test first is what caught, and now guards against, the defects in Chapter~\ref{ch:problems}.
 
-\section{Validation layers}
-Validation combined four layers. \textbf{Foundry unit tests} cover the contract's happy path and
-every revert (deadline, slippage, allowlist, identical/zero inputs, invalid native value), fee math,
-access control, reentrancy, dust/native refunds, the returndata bound, and the bridge path.
-\textbf{Foundry fork tests} execute \emph{real} provider calldata through a freshly deployed router
-and assert output $\ge$ \texttt{minOut}; they skip when \texttt{RPC\_URL} is unset. \textbf{Backend
-\texttt{pytest}} covers ranking, the timeout/fallback race, per-chain gas/price caches, and each
-adapter (providers mocked). \textbf{Frontend Vitest} plus \texttt{tsc} covers components, hooks, and
-types. \textbf{Slither} statically analyses the contract; after the fixes it reports no actionable
-issues (residual flags are guarded-reentrancy false positives, the intended deadline check, and
-by-design native payout \texttt{call}s, all triaged in the backlog).
+\section{Validation methods}
+We validated the code in the four ways the brief asks for.
+
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=2pt]
+  \item[Unit tests.] \textbf{Foundry} covers the contract's happy path and every revert (deadline,
+        slippage, allowlist, identical/zero inputs, invalid native value), fee math, access control,
+        reentrancy, dust/native refunds, and the returndata bound (56 tests). \textbf{Backend
+        \texttt{pytest}} covers ranking, the timeout/fallback race, the per-chain gas/price caches,
+        and each adapter with providers mocked (99 tests). \textbf{Frontend Vitest} plus \texttt{tsc}
+        covers components, hooks, and types.
+  \item[Fork and live simulation.] Foundry fork tests run \emph{real} provider calldata through a
+        freshly deployed router against live mainnet and L2 state and assert output $\ge$
+        \texttt{minOut}; they skip when \texttt{RPC\_URL} is unset. We also ran live smoke tests
+        against the running backend, one of which (identical gas across three chains) is what
+        surfaced the gas-price cache bug in Chapter~\ref{ch:problems}.
+  \item[Static analysis.] \textbf{Slither} runs on \texttt{AggregatorRouter}; after the fixes it
+        reports no actionable issues, and the residual flags (guarded-reentrancy false positives, the
+        intended deadline check, and by-design native payout \texttt{call}s) are triaged in the
+        backlog.
+  \item[Manual code review.] Because AI code that passes its own tests is not validated code, we read
+        every diff line by line, focusing on the contract and the value/gas math. This is what caught
+        most of the bugs in Chapter~\ref{ch:problems}, and each one was then locked in with a named
+        regression test.
+\end{description}
 
 \section{Coverage results}
 Coverage is measured and consolidated across all three stacks (\texttt{npm run coverage}, run of
@@ -30,7 +42,7 @@ Coverage is measured and consolidated across all three stacks (\texttt{npm run c
 payload, endpoints, and all five adapters + bridge); the \textbf{contract} at \textbf{100.0\%}
 \emph{line and branch} coverage (56 unit + 4 fork tests); and the \textbf{frontend} at
 \textbf{99.7\%} (130 tests). Full branch coverage on the contract matters because the audited bugs
-lived in revert branches that line coverage alone can miss. Coverage is treated as \emph{insurance,
+lived in revert branches that line coverage alone can miss. We treat coverage as \emph{insurance,
 not proof}: almost every bug in Chapter~\ref{ch:problems} passed the AI's original happy-path tests,
-so reliability came from the adversarial, test-first cases described above, with coverage ensuring
-they actually reach the dangerous code.
+so reliability came from the adversarial, test-first cases above, with coverage only ensuring they
+actually reach the dangerous code.
