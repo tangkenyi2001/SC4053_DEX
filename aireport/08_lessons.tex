@@ -27,13 +27,9 @@ under-enumerates where value can leak across a transaction (native-refund loss, 
 identical-token collision, single-allowlist drain), the failures most dangerous in a contract
 because they lose funds silently. \textbf{Stale assumptions:} the backend cluster (Logs \#7--\#11)
 all trace to an assumption true only when the code was first written (one chain), encoded in caches
-that keyed nothing. A meta-lesson compounds both: \emph{AI code that passes its own tests is not
-validated code}, since the blind spot that produced the bug produced the test too. This is the
-danger the literature warns about: in a user study, people given an AI assistant wrote
-\emph{less} secure code while being \emph{more} confident it was secure~\cite{perry2023insecure}. An
-assistant that is both wrong and convincing is only safe in the hands of someone who can catch it.
+that keyed nothing.
 
-\section{Vibecoding rewards the people who least need it}
+\section{AI Coding is a multiplier, not a }
 Drawing these together: the value of an AI assistant scales with the user's own competence, not away
 from it. The same study found that the participants who engaged more critically, adjusting prompts
 and questioning output, produced more secure results~\cite{perry2023insecure}; and even experienced
