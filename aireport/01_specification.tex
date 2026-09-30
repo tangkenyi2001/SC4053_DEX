@@ -23,7 +23,7 @@ Routing is done off-chain, and the contract
 only settles. Building an on-chain indexer and split-route solver would be large and hard to audit,
 so we delegate routing to the providers and keep the contract minimal. Two other rules hold
 throughout: all token amounts are handled as integers in smallest units (no floats), and ranking is
-always by net output, never gross. Scope later grew to multiple chains (Ethereum, Arbitrum, Base,
+always by net output, never gross. We also added support for multiple chains (Ethereum, Arbitrum, Base,
 BSC) and a bridge mode (Chapter~\ref{ch:improvements}).
 
 \section{Smart-contract logic}
