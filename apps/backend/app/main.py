@@ -67,7 +67,8 @@ async def quote(req: QuoteRequest) -> QuoteResponse:
 @app.post("/bridge", response_model=BridgeResponse)
 async def bridge(req: BridgeRequest) -> BridgeResponse:
     # Cross-chain race: rank bridge providers by guaranteed destination output (min_amount_out).
-    # Bridges execute directly from the wallet, so no on-chain router payload is built here.
+    # The winner carries either a router-mode payload (settle through AggregatorRouter.executeBridge)
+    # or a direct-wallet payload, chosen per source chain inside the adapter (see lifi_bridge.py).
     ranked, errors = await solve_bridge(app.state.bridge_providers, req, settings.bridge_timeout_s)
     if not ranked:
         if is_rate_limited(errors):

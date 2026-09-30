@@ -64,7 +64,8 @@ export interface QuoteResponse {
 }
 
 // Bridge (cross-chain) — mirrors the backend BridgeRequest/BridgeQuote/BridgeResponse in
-// apps/backend/app/models.py. Bridges execute directly from the wallet (not our router).
+// apps/backend/app/models.py. Settlement is either ROUTER mode (through AggregatorRouter.executeBridge,
+// when `router_address` is present) or DIRECT mode (wallet -> bridge contract, `router_address` null).
 
 export interface BridgeRequest {
   token_in: string;
@@ -89,10 +90,15 @@ export interface BridgeQuote {
   gas_cost_usd?: number | null;
   fee_cost_usd?: number | null;
   estimated_duration_s?: number | null;
+  // Bridge provider's own target/spender/calldata (e.g. the LI.FI diamond). In router mode these are
+  // passed as the inner target/allowanceTarget/callData/value to router.executeBridge.
   target_contract: string;
   call_data: string;
   value: string;
   allowance_target: string;
+  router_address?: string | null; // source-chain AggregatorRouter for router mode; null => direct
+  bridge_amount: string; // amount bridged (== bridge calldata fromAmount); == amount_in in direct mode
+  fee: string; // input-side protocol fee (amount_in - bridge_amount); "0" in direct mode
 }
 
 export interface BridgeResponse {
@@ -103,6 +109,9 @@ export interface BridgeResponse {
   call_data: string;
   value: string;
   allowance_target: string;
+  router_address?: string | null;
+  bridge_amount: string;
+  fee: string;
   from_chain_id: number;
   to_chain_id: number;
   candidates: BridgeQuote[];

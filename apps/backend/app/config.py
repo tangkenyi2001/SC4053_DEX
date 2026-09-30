@@ -64,11 +64,33 @@ class Settings(BaseSettings):
             urls.append(public)
         return urls
 
+    # Per-chain deployed AggregatorRouter addresses (mirror of the frontend's VITE_ROUTER_<id>).
+    # A router lets both same-chain swaps AND cross-chain bridges settle through our contract; a chain
+    # without one falls back to direct-wallet execution. `aggregator_router_address` is the legacy
+    # single-address setting, honored as the default chain's router when its per-chain slot is empty.
+    router_1: str = ""
+    router_42161: str = ""
+    router_8453: str = ""
+    router_56: str = ""
+
+    def router_addresses(self) -> dict[int, str]:
+        """Configured routers, keyed by chain id (empty values dropped)."""
+        m = {1: self.router_1, 42161: self.router_42161, 8453: self.router_8453, 56: self.router_56}
+        # Legacy fallback: the single-address setting is the default chain's router if not set above.
+        if self.aggregator_router_address and not m.get(self.chain_id):
+            m[self.chain_id] = self.aggregator_router_address
+        return {cid: addr for cid, addr in m.items() if addr}
+
     def router_address_for(self, chain_id: int) -> str:
         """Deployed AggregatorRouter for a chain — the custody/sender address adapters encode into
-        provider calldata. Only the configured default chain has a known router today; the full
-        per-chain deployment map lands in Phase 5 (see docs/BACKLOG.md)."""
-        return self.aggregator_router_address if chain_id == self.chain_id else ""
+        provider calldata (swaps) and bridge calldata (cross-chain). Empty if none is configured for
+        the chain, in which case the caller falls back to direct execution from the taker's wallet."""
+        return self.router_addresses().get(chain_id, "")
+
+    # Protocol fee taken on the INPUT token for bridges routed through our AggregatorRouter, in basis
+    # points. MUST NOT exceed the deployed router's `feeBps` (the contract caps it and would revert).
+    # Bridges fee the input because the output lands on another chain, unreachable on the source side.
+    router_fee_bps: int = 0
 
     # Internal router (fynd). Hosted API by default; point fynd_base_url at http://localhost:3000
     # (and clear fynd_api_key) to use a self-hosted `fynd serve` instance instead.

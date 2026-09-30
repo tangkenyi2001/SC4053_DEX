@@ -132,15 +132,31 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
   taker for indicative rates (LI.FI 502s on the zero address); connecting refetches with the real
   taker before execute.
 - [ ] Optional 2nd bridge provider (OKX cross-chain) to keep the "race" narrative for bridges.
+- [x] Bridges settle through `AggregatorRouter.executeBridge` when a router is configured for the
+  source chain (**router mode**), else direct-wallet (**direct mode**). New contract fn + `BridgeParams`
+  (no `minOut`/`tokenOut` measured), `MockBridgeTarget`, and 19 unit tests. Backend `lifi_bridge.py`
+  sets `fromAddress=router`/`toAddress=user` and quotes the post-fee `bridge_amount` in router mode;
+  response carries `router_address`/`bridge_amount`/`fee`. Frontend `useExecuteBridge` approves the
+  router and calls `executeBridge` (with a router-address guard), falling back to direct mode.
+- [x] Cross-chain live-fork test (`test/fork/BridgeLiveExecution.t.sol` + `run-bridge-live.sh`) —
+  deploys a fresh router on a fork of each source chain and runs a REAL `POST /bridge` calldata
+  through `executeBridge` (source-leg proof).
 
-**Architecture decision (feeds audit §4/§5/§7):** bridges execute the provider's calldata DIRECTLY
-from the user's wallet, NOT through `AggregatorRouter`. A source-chain contract cannot verify a
-destination-chain `minOut` — the output never lands on the source chain — so the router's core
-guarantee is *structurally* unenforceable cross-chain; the slippage floor instead lives in the
-bridge provider's own calldata (`toAmountMin`), which we surface as `minimum_output`. A
-`BridgeForwarder` contract would add custody + attack surface for a check it cannot perform, so we
-don't build one. Same-chain swaps keep using the router (its invariants hold there); the execution
-path is selected by `from_chain_id == to_chain_id`.
+**Architecture decision (feeds audit §4/§5/§7) — UPDATED:** bridges may now settle through
+`AggregatorRouter.executeBridge` (router mode) instead of direct-wallet. The router still CANNOT
+enforce a destination-chain `minOut` — the output never lands on the source chain — so that guarantee
+remains *structurally* unenforceable cross-chain; the slippage floor still lives in the bridge's own
+calldata (`toAmountMin`), surfaced as `minimum_output`. What router mode DOES add on the source side:
+an on-chain trusted-target allowlist (replacing the frontend-only `isTrustedBridgeTarget` check),
+custody + reentrancy + approval-reset + dust refunds, and an optional **input-side** protocol fee
+(bridges fee the input, since the output is unreachable; swaps fee the output). The fee is taken via
+an explicit `bridge_amount` (= the bridge calldata's `fromAmount` = what the router approves/forwards),
+with `fee = amountIn − bridgeAmount` **capped at `feeBps`** on-chain — so the approval can never
+mismatch the calldata (no fund-loss failure mode; drift only ever fails safe). The prior objection (a
+forwarder adds attack surface for a check it can't perform) is accepted as a real trade-off: router
+mode trades a little more source-side surface for the allowlist + fee, and is opt-in per chain
+(`ROUTER_<id>`); chains without a configured router fall back to direct mode. Same-chain swaps are
+unchanged (`executeSwap`); the swap-vs-bridge path is still selected by `from_chain_id == to_chain_id`.
 
 ### M7 — Deploy tooling & per-chain allowlist (Phase 5)
 - [x] `script/ApprovedTargets.sol` — per-chain registry of the exact settlement `target` +

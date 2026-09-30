@@ -99,9 +99,14 @@ class QuoteResponse(BaseModel):
 # --------------------------------------------------------------------------- #
 # Bridge (cross-chain) models. Distinct from swap because a bridge delivers    #
 # output on a DIFFERENT chain — our AggregatorRouter's balance-delta minOut    #
-# check can't apply, so bridges execute the provider's calldata directly from  #
-# the user's wallet (the provider's own contract enforces min output). See     #
-# docs/BACKLOG.md and the Phase 3 notes.                                       #
+# check can't apply. The slippage floor is always enforced by the bridge's own #
+# calldata (`toAmountMin`). Settlement runs one of two ways:                   #
+#   * router mode (when a router is configured for the source chain): the tx    #
+#     goes through AggregatorRouter.executeBridge — on-chain target allowlist + #
+#     an optional input-side fee — forwarding the bridge calldata;             #
+#   * direct mode (fallback): the user's wallet calls the bridge contract       #
+#     directly.                                                                 #
+# See docs/BACKLOG.md.                                                          #
 # --------------------------------------------------------------------------- #
 
 
@@ -132,12 +137,23 @@ class BridgeQuote(BaseModel):
     gas_cost_usd: float | None = Field(None, description="Source-chain gas cost in USD (display)")
     fee_cost_usd: float | None = Field(None, description="Bridge/provider fees in USD (display)")
     estimated_duration_s: int | None = Field(None, description="Estimated time to delivery, seconds")
-    # Direct-wallet execution: the user signs this tx against the provider's own contract (NOT our
-    # router — a source-chain router can't enforce a destination-chain minOut).
+    # Execution payload. `target_contract`/`allowance_target`/`call_data`/`value` are the bridge
+    # provider's own (e.g. the LI.FI diamond). In DIRECT mode the wallet signs this as-is. In ROUTER
+    # mode the wallet instead calls `router_address`.executeBridge(...) passing these as the inner
+    # target/allowanceTarget/callData/value, and approves the ROUTER (not the bridge) for token_in.
     target_contract: str
     call_data: str
     value: str = "0"
     allowance_target: str = Field(..., description="ERC-20 spender to approve for token_in")
+    # Router mode: the source-chain AggregatorRouter the tx is settled through; None => direct mode.
+    router_address: str | None = Field(
+        None, description="Source-chain AggregatorRouter for router-mode execution; None for direct"
+    )
+    # Amount handed to the bridge (== the bridge calldata's fromAmount). Equals amount_in in direct
+    # mode; in router mode it is amount_in minus the input-side protocol fee.
+    bridge_amount: str = Field(..., description="Amount bridged (fromAmount in the bridge calldata)")
+    # Input-side protocol fee retained by the router (amount_in - bridge_amount); "0" in direct mode.
+    fee: str = Field("0", description="Protocol fee taken on the input token (smallest units)")
 
 
 class BridgeResponse(BaseModel):
@@ -148,6 +164,11 @@ class BridgeResponse(BaseModel):
     call_data: str
     value: str
     allowance_target: str
+    router_address: str | None = Field(
+        None, description="Source-chain AggregatorRouter for router-mode execution; None for direct"
+    )
+    bridge_amount: str = Field(..., description="Amount bridged (fromAmount in the bridge calldata)")
+    fee: str = Field("0", description="Protocol fee taken on the input token (smallest units)")
     from_chain_id: int
     to_chain_id: int
     candidates: list[BridgeQuote] = Field(default_factory=list)

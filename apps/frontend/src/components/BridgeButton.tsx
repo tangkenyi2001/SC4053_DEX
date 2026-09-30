@@ -10,7 +10,7 @@ import {
 import { erc20Abi } from "viem";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useExecuteBridge } from "@/hooks/useExecuteBridge";
+import { resolveRouter, useExecuteBridge } from "@/hooks/useExecuteBridge";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { chainName, explorerTxUrl, isTrustedBridgeTarget, lifiScanUrl } from "@/lib/chains";
 import { humanizeSwapError } from "@/lib/errors";
@@ -42,15 +42,20 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }
 
   const nativeIn = isNative(tokenIn.address);
   const trusted = isTrustedBridgeTarget(quote?.target_contract);
+  // Router mode vs direct mode: also flags a quote naming a router we don't recognize (block it).
+  const routing = request && quote ? resolveRouter(request, quote) : null;
+  const routerMismatch = routing?.mismatch ?? false;
+  // The spender to approve: the router (router mode) or the bridge provider's own spender (direct).
+  const spender = routing?.router ?? (quote?.allowance_target as `0x${string}` | undefined);
 
-  // Allowance for the bridge provider's spender (ERC-20 tokens only).
+  // Allowance for the resolved spender (ERC-20 tokens only).
   const allowanceQuery = useReadContract({
     abi: erc20Abi,
     address: tokenIn.address as `0x${string}`,
     functionName: "allowance",
-    args: address && quote ? [address, quote.allowance_target as `0x${string}`] : undefined,
+    args: address && spender ? [address, spender] : undefined,
     chainId: fromChainId,
-    query: { enabled: Boolean(isConnected && quote && trusted && !nativeIn && address) },
+    query: { enabled: Boolean(isConnected && quote && trusted && !routerMismatch && !nativeIn && address && spender) },
   });
 
   const [bridgeHash, setBridgeHash] = useState<`0x${string}` | undefined>();
@@ -121,7 +126,7 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }
   } else if (!quote) {
     label = "No route available";
     disabled = true;
-  } else if (!trusted) {
+  } else if (!trusted || routerMismatch) {
     label = "Unrecognized route";
     disabled = true;
   } else if (insufficient) {
