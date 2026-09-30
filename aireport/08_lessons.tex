@@ -15,7 +15,7 @@ in circles behind the tool.
 \section{Where AI excelled}
 Claude Code is good at generating code when given a specific scope. Given a human-designed
 architecture, it scaffolded a working polyglot monorepo (contract, engine, and frontend, each with
-tests) faster while adhereing to the architectural defined by us. This matches the measured effect of these tools: in a controlled trial, developers
+tests) faster while adhering to the architecture we defined. This matches the measured effect of these tools: in a controlled trial, developers
 using GitHub Copilot completed a task about 56\% faster than those without~\cite{peng2023copilot}.
 For well-specified corrective tasks (symptom + mechanism + required regression test) it was fast and
 reliable.
@@ -29,18 +29,13 @@ because they lose funds silently. \textbf{Stale assumptions:} the backend cluste
 all trace to an assumption true only when the code was first written (one chain), encoded in caches
 that keyed nothing.
 
-\section{AI Coding is a multiplier, not a }
-Drawing these together: the value of an AI assistant scales with the user's own competence, not away
-from it. A study found that the participants who engaged more critically, adjusting prompts
-and questioning output, produced more secure results~\cite{perry2023insecure}.
-
 \section{Recommendations}
 \begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
   \item \textbf{Design first, then delegate, down to the interface.} Fix the high-level architecture
         and invariants (here, the diagrams and \texttt{CLAUDE.md}) \emph{and} the function signatures
         before engaging AI, so it fills in bodies against fixed contracts rather than inventing APIs.
   \item \textbf{Work test-first.} Decide the test that pins behaviour independently, then have AI
-        implement to it, so the AI's blind spot cannot be both code and test.
+        implement to it, so the AI's blind spot cannot be baked into both code and test.
   \item \textbf{Stay the navigator.} Review every fund-moving path for value flows, and audit the
         assumptions behind caches and ``constant'' config; ask of each change: \emph{what was assumed
         here that a later change could invalidate?}
@@ -53,5 +48,6 @@ and questioning output, produced more secure results~\cite{perry2023insecure}.
 human-led design and adversarial, test-first auditing aimed precisely at where AI is weakest. This
 is why the tool pays off most for people who already know the domain: knowing DEX mechanics, custody,
 and where value moves in a swap is what let us specify the right interfaces, spot the missing
-native-refund branch, and write the tests that caught it. The more you understand the problem, the
-more of the AI's speed you can actually keep, AI for breadth, humans for depth.
+native-refund branch, and write the tests that caught it, and it is the users who engage this
+critically who get the most out of the tool~\cite{perry2023insecure}. The more you understand the
+problem, the more of the AI's speed you can actually keep, AI for breadth, humans for depth.
