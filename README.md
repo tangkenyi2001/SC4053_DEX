@@ -94,6 +94,51 @@ cd apps/backend    && uv run pytest tests/test_solver.py::test_ranking_prefers_h
 cd packages/contracts && forge test --match-test test_HappyPath
 ```
 
+### Coverage
+
+Each stack reports line coverage (target: >90%). Run everything and generate the HTML reports with
+one command:
+
+```bash
+npm run coverage         # runs all three suites + writes HTML reports + coverage-summary.md
+```
+
+This writes one consolidated, shareable **`coverage-summary.md`** at the repo root — an overall
+table (line % + test counts for all three stacks) **plus a per-file breakdown** for each stack:
+
+| Stack | Line coverage | HTML report |
+| --- | --- | --- |
+| Backend (`app/`) | ~100% | `apps/backend/htmlcov/index.html` |
+| Frontend (`src/`) | ~99% | `apps/frontend/coverage/index.html` |
+| Contracts (`src/`) | ~100% | `packages/contracts/coverage/index.html` (needs `lcov`: `brew install lcov`) |
+
+Open a browsable per-line report, e.g. `open apps/frontend/coverage/index.html`. All coverage output
+is git-ignored.
+
+To also capture the full run as a plain-text log (ANSI colors stripped):
+
+```bash
+npm run coverage 2>&1 | sed -E 's/\x1b\[[0-9;]*m//g' | tee coverage-report.txt
+```
+
+Per stack, if you want to run them individually:
+
+```bash
+# backend — terminal report + HTML in apps/backend/htmlcov/
+cd apps/backend && uv run pytest --cov=app --cov-report=term-missing --cov-report=html
+
+# frontend — terminal report + HTML in apps/frontend/coverage/
+cd apps/frontend && npm run test:coverage
+
+# contracts — production src only (fork tests skip without RPC_URL); add `--report lcov` + genhtml for HTML
+cd packages/contracts && forge coverage \
+  --no-match-path 'test/fork/*' --no-match-coverage '(script|mocks|test)/' --report summary
+```
+
+Latest: backend **100%**, `AggregatorRouter.sol` **100%**, frontend **~99%** lines. The frontend
+denominator excludes wallet/wagmi-only glue (`WalletConnect`, `SwapButton`, `BridgeButton`,
+`TokenSelect`, `ui/`) — see `vite.config.ts`.
+
 ## API
 
 ### `POST /quote`

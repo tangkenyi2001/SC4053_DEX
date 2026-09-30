@@ -113,6 +113,65 @@ async def test_token_out_per_wei_is_one_for_wrapped_native_on_all_chains():
             assert await fetch_token_out_per_wei(c, [PRIMARY], chain_id, wnative) == 1.0
 
 
+async def test_gas_price_cache_hit_skips_refetch():
+    async with respx.mock:
+        route = respx.post(PRIMARY).mock(
+            return_value=httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x3b9aca00"})
+        )
+        async with httpx.AsyncClient() as c:
+            assert await fetch_gas_price_wei(c, [PRIMARY]) == 1_000_000_000
+            assert await fetch_gas_price_wei(c, [PRIMARY]) == 1_000_000_000  # served from cache
+    assert route.call_count == 1
+
+
+async def test_gas_price_skips_empty_url():
+    async with respx.mock:
+        respx.post(PRIMARY).mock(
+            return_value=httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x3b9aca00"})
+        )
+        async with httpx.AsyncClient() as c:
+            assert await fetch_gas_price_wei(c, ["", PRIMARY]) == 1_000_000_000
+
+
+async def test_token_out_per_wei_picks_best_across_fee_tiers():
+    # Four fee tiers are probed; the largest output wins and an empty ("0x") tier is skipped.
+    low = "0x" + f"{100:064x}"
+    high = "0x" + f"{500:064x}"
+    responses = [
+        httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "0x"}),   # skipped
+        httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": low}),
+        httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": high}),   # best
+        httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": low}),
+    ]
+    async with respx.mock:
+        respx.post(PRIMARY).mock(side_effect=responses)
+        async with httpx.AsyncClient() as c:
+            price = await fetch_token_out_per_wei(c, [PRIMARY], 1, USDC)
+    assert price == 500 / 1e18
+
+
+async def test_price_cache_hit_skips_refetch():
+    amount_out = 2644258364
+    result = "0x" + f"{amount_out:064x}"
+    async with respx.mock:
+        route = respx.post(PRIMARY).mock(
+            return_value=httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": result})
+        )
+        async with httpx.AsyncClient() as c:
+            p1 = await fetch_token_out_per_wei(c, [PRIMARY], 1, USDC)
+            p2 = await fetch_token_out_per_wei(c, [PRIMARY], 1, USDC)  # cache hit
+    assert p1 == p2 == amount_out / 1e18
+    assert route.call_count == 4  # 4 fee tiers on the first call, none on the second
+
+
+async def test_token_out_per_wei_none_when_all_rpcs_fail():
+    async with respx.mock:
+        respx.post(PRIMARY).mock(return_value=httpx.Response(500))
+        async with httpx.AsyncClient() as c:
+            # Empty URL is skipped; the real one 500s on every tier -> None.
+            assert await fetch_token_out_per_wei(c, ["", PRIMARY], 1, USDC) is None
+
+
 async def test_token_out_per_wei_bsc_targets_pancake_quoter():
     # BSC (56) must quote against PancakeSwap V3's QuoterV2, not a Uniswap address.
     pancake_quoter = "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997"
