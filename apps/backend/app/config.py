@@ -155,6 +155,12 @@ class Settings(BaseSettings):
     lifi_api_url: str = "https://li.quest"
     lifi_api_key: str = ""
     lifi_integrator: str = "sc4053-dex"
+    # Bridges to exclude from LI.FI routing (comma-separated tool keys). Relay ("relaydepository")
+    # settles via an off-chain relayer whose quote is signed for a very short window; when the wallet
+    # delays broadcast (MetaMask Smart Transactions submit to a private relay and re-simulate before
+    # inclusion) the Relay deposit reverts (FAILED_WOULD_REVERT). Across enforces its floor on-chain
+    # (toAmountMin in the calldata) with no off-chain signature to expire, so it survives the delay.
+    lifi_deny_bridges: str = "relay"
 
     # Race tuning
     provider_timeout_ms: int = 1500

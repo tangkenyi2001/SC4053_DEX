@@ -79,19 +79,25 @@ class LifiBridgeProvider(BridgeProvider):
             from_address = taker
             to_address = taker
 
+        params: dict[str, Any] = {
+            "fromChain": req.from_chain_id,
+            "toChain": req.to_chain_id,
+            "fromToken": req.token_in,
+            "toToken": req.token_out,
+            "fromAmount": str(bridge_amount),
+            "fromAddress": from_address,
+            "toAddress": to_address,
+            "slippage": req.slippage_bps / 10_000,
+            "integrator": self.settings.lifi_integrator,
+        }
+        # Exclude bridges whose calldata expires off-chain (e.g. Relay) so a wallet that delays
+        # broadcast (Smart Transactions) doesn't submit a stale deposit that reverts. See config.
+        if self.settings.lifi_deny_bridges.strip():
+            params["denyBridges"] = self.settings.lifi_deny_bridges.strip()
+
         resp = await self.client.get(
             f"{self.settings.lifi_api_url.rstrip('/')}/v1/quote",
-            params={
-                "fromChain": req.from_chain_id,
-                "toChain": req.to_chain_id,
-                "fromToken": req.token_in,
-                "toToken": req.token_out,
-                "fromAmount": str(bridge_amount),
-                "fromAddress": from_address,
-                "toAddress": to_address,
-                "slippage": req.slippage_bps / 10_000,
-                "integrator": self.settings.lifi_integrator,
-            },
+            params=params,
             headers=self._headers(),
         )
         resp.raise_for_status()
