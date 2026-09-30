@@ -171,7 +171,7 @@ unchanged (`executeSwap`); the swap-vs-bridge path is still selected by `from_ch
   (`test/fork/ForkExecution.t.sol`). Contracts: **11 tests** (10 + 1 fork).
 - [x] `.env.example` documents `VITE_ROUTER_<chainId>`; the frontend reads them per chain.
 - [ ] Actual per-chain broadcast + record addresses (manual — needs a funded deployer key).
-- [ ] Slither / static analysis pass on the router; fee policy value.
+- [ ] Fee policy value (bps + recipient). (Slither/static-analysis pass already done — see M2.)
 
 ---
 
