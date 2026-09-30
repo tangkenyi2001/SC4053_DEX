@@ -6,9 +6,7 @@ This report audits the AI-assisted development of the \textbf{Alpha Force Aggreg
 aggregator whose off-chain engine races quote providers (our internal Tycho router \texttt{fynd},
 OKX, 0x, Binance, LI.FI), ranks routes by \emph{net output} (output minus gas, in the output
 token's smallest units), and settles the winner through our 
-\texttt{AggregatorRouter}. The guiding rule is \emph{routing is off-chain; the contract only
-settles}.
-
+\texttt{AggregatorRouter}. 
 We designed the architecture, drew the diagrams and designed the high level architecture, along with the
 interfaces before using AI to implement the functionality for the functions. Every generated line was read
 before it was accepted, and we used Test Driven Development \emph{first} such that ``correct'' was
