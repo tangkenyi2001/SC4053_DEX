@@ -5,10 +5,10 @@
 Requirements were communicated through the spec files of Chapter~\ref{ch:methodology}, not one-off
 prompts. \texttt{CLAUDE.md} was loaded at the start of every session, so each prompt ran with the
 design already in context: \texttt{CLAUDE.md}, the spec or backlog item we pointed at, and the
-current diff. Because the interfaces were fixed, a scaffolding prompt could just tell the AI to
-implement against them:
+current diff. Because the interfaces and tests were fixed, an implementation prompt could just tell
+the AI to fill in the body against them:
 
-\begin{lstlisting}[caption={Scaffolding prompt (contract).}]
+\begin{lstlisting}[caption={Implementation prompt (contract).}]
 The AggregatorRouter stub, the SwapParams struct, and the Foundry
 tests are already written (see CLAUDE.md); do not change the
 signatures or the tests. Just fill in the body of executeSwap so
