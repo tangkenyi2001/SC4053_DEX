@@ -88,6 +88,13 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [x] Rebuild UI on Tailwind + shadcn/ui; add Tycho/fynd route graph (Framing A)
 - [x] Wire the route graph to the backend: add optional `route` to `NormalizedQuote` and project
   fynd's `route.swaps` in `providers/fynd.py` (external providers stay route-less)
+- [x] **Token + chain logos:** `TokenBadge` takes each token's `logoURI` (curated + LI.FI wide
+  list) instead of monogram-only; `ChainSelect` shows chain logos (LI.FI icons, color-dot fallback).
+- [x] **Branding:** provider `fynd` displays as **AlphaForce** (our native Tycho router) via
+  `lib/providers.providerLabel` — the backend id stays `fynd` for logic/tests.
+- [x] **User-selectable route:** `ProviderPanel` candidates are clickable; the chosen route drives
+  the headline, the form's "You receive" (`chosenOutput`), and execution — `minOut` is recomputed
+  for the picked route so the on-chain floor matches what's shown.
 
 ### M4 — Integration & validation
 - [ ] End-to-end on a fork/testnet: quote → execute → settle

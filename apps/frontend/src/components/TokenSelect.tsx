@@ -89,7 +89,7 @@ export function TokenSelect({ value, onChange, chainId, disabledAddresses = [] }
           type="button"
           className="inline-flex items-center gap-2 rounded-full bg-secondary px-2.5 py-1.5 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <TokenBadge address={value.address} symbol={value.symbol} size={22} />
+          <TokenBadge address={value.address} symbol={value.symbol} logoURI={value.logoURI} size={22} />
           {value.symbol}
           <ChevronDown className="size-4 text-muted-foreground" />
         </button>
@@ -120,7 +120,7 @@ export function TokenSelect({ value, onChange, chainId, disabledAddresses = [] }
                     isActive && "bg-accent",
                   )}
                 >
-                  <TokenBadge address={t.address} symbol={t.symbol} size={30} />
+                  <TokenBadge address={t.address} symbol={t.symbol} logoURI={t.logoURI} size={30} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{t.symbol}</span>
                     <span className="block truncate text-xs text-muted-foreground">{t.name}</span>
