@@ -15,6 +15,7 @@
     "test:frontend": "npm run test -w apps/frontend",
     "test:backend": "cd apps/backend && uv run pytest",
     "test:contracts": "cd packages/contracts && forge test",
+    "coverage": "bash scripts/coverage.sh",
     "lint:frontend": "npm run lint -w apps/frontend"
   },
   "devDependencies": {
