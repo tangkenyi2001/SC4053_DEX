@@ -182,24 +182,25 @@ def test_build_bridge_response_carries_floor_and_chains():
 
 
 async def test_lifi_bridge_denies_configured_bridges():
-    # Relay's off-chain-signed quote breaks under delayed broadcast (Smart Transactions), so the
-    # adapter tells LI.FI to exclude it; the deny list is configurable and sent as denyBridges.
-    async with respx.mock:
-        route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
-            return_value=httpx.Response(200, json=QUOTE)
-        )
-        async with httpx.AsyncClient() as client:
-            await LifiBridgeProvider(_settings(), client).get_bridge_quote(REQ)
-    assert "denyBridges=relay" in str(route.calls.last.request.url)
-
-
-async def test_lifi_bridge_omits_deny_bridges_when_empty():
+    # When a deny list is configured (e.g. to exclude Relay's off-chain-signed quote that can break
+    # under delayed broadcast), the adapter forwards it to LI.FI as denyBridges.
     s = _settings()
-    s.lifi_deny_bridges = ""
+    s.lifi_deny_bridges = "relay"
     async with respx.mock:
         route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
             return_value=httpx.Response(200, json=QUOTE)
         )
         async with httpx.AsyncClient() as client:
             await LifiBridgeProvider(s, client).get_bridge_quote(REQ)
+    assert "denyBridges=relay" in str(route.calls.last.request.url)
+
+
+async def test_lifi_bridge_omits_deny_bridges_by_default():
+    # Default allows all bridges (Relay re-enabled), so no denyBridges param is sent.
+    async with respx.mock:
+        route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
+            return_value=httpx.Response(200, json=QUOTE)
+        )
+        async with httpx.AsyncClient() as client:
+            await LifiBridgeProvider(_settings(), client).get_bridge_quote(REQ)
     assert "denyBridges" not in str(route.calls.last.request.url)
