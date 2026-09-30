@@ -16,10 +16,9 @@ After all, how can you ask an LLM to check itself?
 We validated the code in the four ways.
 
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=2pt]
-  \item[Unit tests.] \textbf{Foundry} covers the contract's happy path and every revert (deadline,
+  \item[Unit tests.] We used \textbf{Foundry} to cover the contract's functionality and every revert (deadline,
         slippage, allowlist, identical/zero inputs, invalid native value), fee math, access control,
-        reentrancy, dust/native refunds, and the returndata bound (56 tests). \textbf{Backend
-        \texttt{pytest}} covers ranking, the timeout/fallback race, the per-chain gas/price caches,
+        reentrancy, dust/native refunds, and the returndata bound (56 tests). We used \textbf{\texttt{pytest}} for the backend which covers ranking, the timeout/fallback race, the per-chain gas/price caches,
         and each adapter with providers mocked (99 tests). \textbf{Frontend Vitest} plus \texttt{tsc}
         covers components, hooks, and types.
   \item[Fork and live simulation.] Foundry fork tests run \emph{real} provider calldata through a
