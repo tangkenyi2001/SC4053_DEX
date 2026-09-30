@@ -7,38 +7,34 @@
 Liquidity on Ethereum is fragmented across many venues: constant-product, concentrated-liquidity,
 and stable-swap pools, and increasingly proprietary AMMs (propAMMs). The same pair trades in several
 at once, so swapping on one pool means accepting avoidable price impact, and existing aggregators
-typically show only a final quote, not the path. The project is to build an aggregator that searches for efficient routes across Ethereum liquidity, treats
-external aggregators and propAMMs as additional sources, and improves \emph{net output (after gas)}
-over a single-pool swap while presenting the result transparently.
+typically show only a final quote, not the path. The project is to build an aggregator that searches
+for efficient routes across Ethereum liquidity, treats external aggregators and propAMMs as
+additional sources, and improves \emph{net output (after gas)} over a single-pool swap while
+presenting the result transparently.
 
-\section{Intended feature set}
-Before engaging AI tools, the team fixed the intended scope from the project brief across seven
-areas: \textbf{liquidity indexing} (pool state for major AMMs, a token graph, filtering unsafe
-tokens); a \textbf{routing engine} (single/multi-hop and split routes ranked by \emph{net output},
-with local simulation); \textbf{external quotes} (query other aggregators in parallel, route through
-the best net output, fall back on timeout); \textbf{propAMM integration} as a first-class source with
-freshness checks; a \textbf{user interface} for pair/amount entry, quote and route display, slippage,
-wallet, approval, and tx status; \textbf{execution} through an atomic router with on-chain slippage
-protection; and \textbf{testing} via unit tests for routing math and fork tests against mainnet.
+\section{Core requirements}
+Before using AI, we fixed what the system had to do. Given a token pair and an input amount, it
+finds a good route across Ethereum liquidity, treating external aggregators (OKX, 0x, Binance,
+LI.FI) and our internal Tycho router \texttt{fynd} as quote sources queried in parallel. Every
+candidate is ranked by \emph{net output}, output minus gas, not gross, and the best one is returned
+with a transaction ready for the user to sign and settle on-chain through our own router.
 
-\section{The key scoping decision and the one architectural rule}
-The most consequential decision, made by the team before implementation, was \emph{how} to
-obtain routing quality. Building an on-chain indexer, token graph, and split-route solver is large,
-high-risk, and produces exactly the complex fund-handling code that is hardest to audit. The team
-therefore adopted a \textbf{meta-aggregator} architecture, the \textbf{Alpha Force Aggregator},
-that satisfies the brief's intent while shrinking the on-chain surface: indexing and split routing
-are \emph{delegated}, not re-implemented (our \texttt{fynd} source is a Tycho-based router;
-external aggregators bring their own coverage), and propAMMs compete as first-class sources in the
-same ranking.
+The whole system follows one rule we decided up front: routing is done off-chain, and the contract
+only settles. Building an on-chain indexer and split-route solver would be large and hard to audit,
+so we delegate routing to the providers and keep the contract minimal. Two other rules were fixed
+early: all token amounts are handled as integers in smallest units (no floats), and ranking is
+always by net output, never gross. Scope later grew to multiple chains (Ethereum, Arbitrum, Base,
+BSC) and a bridge mode (Chapter~\ref{ch:improvements}).
 
-This crystallised into one inviolable rule: \emph{routing is off-chain; the contract only settles.}
-The backend races providers, ranks by net output,
-\(\text{net} = \text{amount\_out} - \text{gas\_cost\_in\_token\_out}\) (both in the output token's
-smallest units), and returns the winner's \texttt{targetContract} plus pre-built \texttt{calldata}.
-\texttt{AggregatorRouter} takes custody, forwards the calldata to an \emph{allowlisted} target, and
-enforces \texttt{minOut}/\texttt{deadline}/reentrancy guards, but does no routing of its own.
+\section{Smart-contract logic}
+The contract, \texttt{AggregatorRouter}, does no routing; it only settles the route the backend
+picked. It takes the input token, forwards the provider's pre-built calldata to an allowlisted
+target contract, checks the output against \texttt{minOut} by measuring the balance delta, resets
+the approval, refunds any leftover input, and pays the user. It also enforces a \texttt{deadline},
+is \texttt{nonReentrant} and pausable, and keeps the target allowlist and fee config under owner
+control.
 
-\noindent Two invariants were mandated up front: \textbf{integer amounts only} (smallest units
-everywhere; no float token math) and \textbf{ranking always by net, never gross output}. Scope later
-grew to multi-chain (Ethereum, Arbitrum, Base, BSC) and a bridge mode
-(Chapter~\ref{ch:improvements}).
+\section{UI features}
+The frontend lets the user pick a token pair and enter an amount, then shows the winning quote
+alongside the other candidates and the network cost behind the ranking. It provides a slippage
+setting, wallet connection, token approval, and transaction status.
