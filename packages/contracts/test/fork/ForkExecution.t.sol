@@ -90,4 +90,46 @@ contract ForkExecutionTest is Test {
         assertEq(IERC20(DAI).balanceOf(user), out, "user did not receive output");
         assertEq(IERC20(DAI).balanceOf(address(router)), 0, "router retained output");
     }
+
+    /// @notice The reverse direction (DAI -> WETH) settles identically — the router is
+    ///         direction-agnostic, it just measures the tokenOut balance delta. Proves swaps work
+    ///         both ways end-to-end (mirrors the app's WETH<->USDC round trip).
+    function test_ExecuteRealUniswapV2Swap_Reverse() public {
+        uint256 amountIn = 5_000e18; // 5000 DAI
+
+        address[] memory path = new address[](2);
+        path[0] = DAI;
+        path[1] = WETH;
+
+        uint256 expectedOut = IUniswapV2Router(UNIV2_ROUTER).getAmountsOut(amountIn, path)[1];
+        uint256 minOut = (expectedOut * 995) / 1000;
+
+        bytes memory callData = abi.encodeCall(
+            IUniswapV2Router.swapExactTokensForTokens,
+            (amountIn, minOut, path, address(router), block.timestamp + 300)
+        );
+
+        deal(DAI, user, amountIn);
+        vm.startPrank(user);
+        IERC20(DAI).approve(address(router), amountIn);
+
+        uint256 out = router.executeSwap(
+            AggregatorRouter.SwapParams({
+                tokenIn: DAI,
+                amountIn: amountIn,
+                tokenOut: WETH,
+                minOut: minOut,
+                target: UNIV2_ROUTER,
+                allowanceTarget: UNIV2_ROUTER,
+                callData: callData,
+                value: 0,
+                deadline: block.timestamp + 300
+            })
+        );
+        vm.stopPrank();
+
+        assertGe(out, minOut, "reverse settled below minOut");
+        assertEq(IERC20(WETH).balanceOf(user), out, "user did not receive reverse output");
+        assertEq(IERC20(WETH).balanceOf(address(router)), 0, "router retained reverse output");
+    }
 }

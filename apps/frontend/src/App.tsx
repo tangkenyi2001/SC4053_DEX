@@ -163,7 +163,7 @@ export default function App() {
 
         {/* Full-width: fynd/Tycho route (Framing A) */}
         {quote && !error && (
-          <RoutePanel quote={quote} tokenIn={tokenIn} tokenOut={tokenOut} />
+          <RoutePanel quote={quote} tokenIn={tokenIn} tokenOut={tokenOut} chainId={chainId} />
         )}
         </>
         )}
