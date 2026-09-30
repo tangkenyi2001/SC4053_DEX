@@ -27,6 +27,6 @@ with writing the test first, this made our workflow specification-driven develop
 The working loop was simple: a member framed a task and pointed the AI at the relevant spec; Claude
 Code implemented across the stacks and ran the tests until they passed; we then read every diff and
 accepted, fixed, or re-prompted. Architectural decisions (the off-chain/on-chain split, which
-providers to use, dropping 1inch, bridge mode) stayed with us, while the AI implemented them and
-pointed out trade-offs. Because the AI writes both the code and its tests, we did not accept
+providers to use, bridge mode) were still driven by us, while the AI implemented them according to the tests.
+Because the code written by AI was still bounded by our tests, we did not accept
 anything until an independent test pinned the behaviour.
