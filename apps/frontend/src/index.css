@@ -3,43 +3,40 @@
 @tailwind utilities;
 
 /*
- * Dark-first design tokens for the Meta-DEX Aggregator.
+ * "Lime Green" theme for the Meta-DEX Aggregator.
+ * Bold lime page canvas (painted on <body>) with clean WHITE cards, near-black-green text,
+ * pale-lime inner fields, and a single deep-green accent.
  * HSL channels only (no hsl() wrapper) so Tailwind can apply opacity modifiers.
  */
 @layer base {
-  /*
-   * Candidate 2 — "Electric" theme (Cash App-inspired): a bright electric-violet page canvas
-   * (painted on <body>) with clean WHITE cards and near-black text, and a single green accent.
-   * Deliberately few colours — violet canvas + white + near-black + green. Light card scheme.
-   */
   :root {
-    --background: 250 30% 95%;
-    --foreground: 250 25% 12%;
+    --background: 0 0% 100%; /* white inner field surfaces (You pay / stats / routes) */
+    --foreground: 86 85% 9%; /* near-black green text */
 
-    --card: 0 0% 100%;
-    --card-foreground: 250 25% 12%;
+    --card: 0 0% 100%; /* the white box */
+    --card-foreground: 86 85% 9%;
 
-    --muted: 250 20% 93%;
-    --muted-foreground: 250 8% 45%;
+    --muted: 210 20% 97%;
+    --muted-foreground: 215 12% 42%;
 
-    --primary: 145 88% 40%;
-    --primary-foreground: 150 90% 7%;
+    --primary: 89 95% 25%; /* deep green accent: Max, trophy, best-route pill, ring */
+    --primary-foreground: 82 85% 96%;
 
-    --secondary: 250 20% 93%;
-    --secondary-foreground: 250 25% 12%;
+    --secondary: 80 60% 86%; /* active tab + flip button surface */
+    --secondary-foreground: 89 95% 25%;
 
-    --accent: 250 20% 88%;
-    --accent-foreground: 250 25% 12%;
+    --accent: 80 55% 84%; /* hover surfaces (route rows, flip hover) */
+    --accent-foreground: 89 95% 25%;
 
-    --destructive: 350 80% 55%;
+    --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 145 84% 36%;
+    --success: 140 65% 32%;
     --success-foreground: 0 0% 100%;
 
-    --border: 250 16% 87%;
-    --input: 250 16% 87%;
-    --ring: 145 88% 42%;
+    --border: 214 18% 90%; /* neutral gray so white inner boxes stay visible on white cards */
+    --input: 214 18% 90%;
+    --ring: 89 95% 25%;
 
     --radius: 0.9rem;
   }
@@ -57,14 +54,10 @@
   body {
     @apply text-foreground antialiased;
     font-feature-settings: "tnum" 1; /* tabular numbers for amounts */
-    /* Vivid electric canvas: violet base with bold green (top-right), magenta (bottom-left) and a
-       violet highlight (bottom) glows — high visibility for a "pop" that reads through. White cards
-       sit on top, so data stays legible. Fixed so it doesn't scroll. */
-    background-color: hsl(252 90% 58%);
-    background-image:
-      radial-gradient(1100px 780px at 100% -5%, hsl(145 100% 55% / 0.6), transparent 58%),
-      radial-gradient(1000px 760px at 0% 105%, hsl(320 100% 60% / 0.5), transparent 58%),
-      radial-gradient(950px 720px at 55% 120%, hsl(268 100% 66% / 0.45), transparent 60%);
+    /* Bold lime canvas behind the white cards. A faint brighter-lime glow up top adds depth
+       without breaking the flat, high-visibility look. Fixed so it doesn't scroll. */
+    background-color: hsl(77 100% 50%);
+    background-image: radial-gradient(1200px 820px at 50% -10%, hsl(84 100% 62% / 0.55), transparent 60%);
     background-attachment: fixed;
     background-repeat: no-repeat;
   }

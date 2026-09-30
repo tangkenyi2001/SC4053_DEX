@@ -116,7 +116,7 @@ export default function App() {
           <div className="size-12 overflow-hidden rounded-full bg-white shadow-sm">
             <img src="/logo.jpeg" alt="" className="size-full translate-y-1 object-cover" />
           </div>
-          <span className="text-xl font-semibold text-white">Alpha Force DEX</span>
+          <span className="text-xl font-semibold text-black">Alpha Force DEX</span>
         </div>
         <div className="flex items-center gap-2">
           <WalletConnect />
