@@ -9,17 +9,15 @@ token's smallest units), and settles the winner through an allowlist-only router
 \texttt{AggregatorRouter}. The guiding rule is \emph{routing is off-chain; the contract only
 settles}.
 
-Our method kept the \emph{design} human-owned and used AI only for \emph{construction}. The team
-fixed the architecture and its invariants before engaging AI, drove the design down to
-human-authored interfaces (the \texttt{SwapParams} struct, the \texttt{NormalizedQuote} fields),
-and ran a \textbf{human-directed, AI-executed, human-reviewed} loop: every generated line was read
-before it was accepted, and a behaviour-pinning test was written \emph{first} so ``correct'' was
-defined independently of the code. This amounted to \textbf{specification-driven development plus
-test-driven development}. Claude Code built the polyglot monorepo quickly, but critical review still
-surfaced \textbf{seventeen} defects: most seriously a native-ETH refund omission that silently
-lost user funds, an unbounded returndata copy enabling gas griefing, an approval-drain resting on a
-single allowlist, and single-chain assumptions that corrupted ranking once the system became
-multi-chain. Each was fixed and pinned by a regression test; validation via Foundry unit/fork tests,
-\texttt{pytest}, Vitest, and Slither reached 100\% coverage on the router and backend. The lesson:
-AI accelerates construction but under-reasons about cross-transaction state and stale assumptions,
+We designed the architecture, drew the diagrams and designed the high level architecture, along with the
+interfaces before using AI to implement the functionality for the functions. Every generated line was read
+before it was accepted, and we used Test Driven Development \emph{first} such that ``correct'' was
+defined independently of the generated code. This amounted to \textbf{specification-driven development plus
+test-driven development}. Upon reviewing the code generated, we were able to easily catch bugs and
+drive the development as we had taken the time to understand the project requirements and the high level architecture.
+
+We noted down where the AI made mistakes and wrote tests to correct it for the frontend, as well as the
+onchain and offchain for the backend. We did validation via Foundry unit/fork tests,
+\texttt{pytest}, Vitest, and Slither reached 100\% coverage on the router and backend. What we learned is that
+AI is good at writing code but under-reasons about cross-transaction state and stale assumptions,
 so the safety came from human-led design and test-first review aimed exactly where AI is weakest.
