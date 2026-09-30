@@ -44,6 +44,7 @@ def _settings() -> Settings:
 
 
 async def test_lifi_bridge_maps_cross_chain_quote():
+    # No router configured for the source chain (8453) => DIRECT mode.
     async with respx.mock:
         route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
             return_value=httpx.Response(200, json=QUOTE)
@@ -53,9 +54,10 @@ async def test_lifi_bridge_maps_cross_chain_quote():
 
     sent = str(route.calls.last.request.url)
     assert "fromChain=8453" in sent and "toChain=42161" in sent
-    # Bridges execute from the wallet: sender AND recipient are the taker.
+    # Direct mode: sender AND recipient are the taker; the full amount is bridged.
     assert f"fromAddress={TAKER}" in sent
     assert f"toAddress={TAKER}" in sent
+    assert f"fromAmount={REQ.amount_in}" in sent
     assert "slippage=0.005" in sent
 
     assert q.provider == "lifi" and q.tool == "across"
@@ -67,21 +69,55 @@ async def test_lifi_bridge_maps_cross_chain_quote():
     assert q.fee_cost_usd == 0.5  # 0.35 + 0.15
     assert q.estimated_duration_s == 92
     assert q.from_chain_id == 8453 and q.to_chain_id == 42161
+    # Direct mode: no router, full amount bridged, no fee.
+    assert q.router_address is None
+    assert q.bridge_amount == REQ.amount_in
+    assert q.fee == "0"
 
 
-async def test_lifi_bridge_sends_from_taker_not_router():
-    # Even with a router configured, bridges must send from the taker (direct-wallet execution).
+async def test_lifi_bridge_router_mode_sends_from_router_to_user():
+    # A router configured for the SOURCE chain (8453) => ROUTER mode: the router is the on-chain
+    # caller (fromAddress) but the user still receives on the destination chain (toAddress).
+    router = "0x2222222222222222222222222222222222222222"
     s = _settings()
-    s.aggregator_router_address = "0x2222222222222222222222222222222222222222"
+    s.router_8453 = router
     async with respx.mock:
         route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
             return_value=httpx.Response(200, json=QUOTE)
         )
         async with httpx.AsyncClient() as client:
-            await LifiBridgeProvider(s, client).get_bridge_quote(REQ)
+            q = await LifiBridgeProvider(s, client).get_bridge_quote(REQ)
     sent = str(route.calls.last.request.url)
-    assert f"fromAddress={TAKER}" in sent
-    assert "0x2222222222222222222222222222222222222222" not in sent
+    assert f"fromAddress={router}" in sent
+    assert f"toAddress={TAKER}" in sent
+    # No fee configured => full amount is still bridged, but through the router.
+    assert f"fromAmount={REQ.amount_in}" in sent
+    assert q.router_address == router
+    assert q.bridge_amount == REQ.amount_in
+    assert q.fee == "0"
+
+
+async def test_lifi_bridge_router_mode_skims_input_fee():
+    # With a router AND a fee, we quote for the post-fee amount so the calldata fromAmount matches
+    # what the router approves/forwards (the on-chain contract caps and enforces the same fee).
+    router = "0x2222222222222222222222222222222222222222"
+    s = _settings()
+    s.router_8453 = router
+    s.router_fee_bps = 30  # 0.30%
+    amount_in = int(REQ.amount_in)
+    expected_fee = amount_in * 30 // 10_000
+    expected_bridge = amount_in - expected_fee
+    async with respx.mock:
+        route = respx.get(url__startswith=f"{BASE}/v1/quote").mock(
+            return_value=httpx.Response(200, json=QUOTE)
+        )
+        async with httpx.AsyncClient() as client:
+            q = await LifiBridgeProvider(s, client).get_bridge_quote(REQ)
+    sent = str(route.calls.last.request.url)
+    assert f"fromAmount={expected_bridge}" in sent
+    assert q.router_address == router
+    assert q.bridge_amount == str(expected_bridge)
+    assert q.fee == str(expected_fee)
 
 
 # --- solver ranking / response ------------------------------------------------------------------ #
@@ -105,6 +141,7 @@ def _bq(provider: str, min_out: str, amount_out: str | None = None) -> BridgeQuo
         provider=provider, tool="x", from_chain_id=8453, to_chain_id=42161,
         amount_out=amount_out or min_out, min_amount_out=min_out,
         target_contract="0xTarget", call_data="0x", value="0", allowance_target="0xTarget",
+        bridge_amount="1000", fee="0",
     )
 
 
@@ -138,3 +175,7 @@ def test_build_bridge_response_carries_floor_and_chains():
     assert resp.minimum_output == "263000000"
     assert resp.from_chain_id == 8453 and resp.to_chain_id == 42161
     assert resp.allowance_target == "0xTarget"
+    # Router-mode fields flow through from the winning quote.
+    assert resp.router_address is None
+    assert resp.bridge_amount == "1000"
+    assert resp.fee == "0"

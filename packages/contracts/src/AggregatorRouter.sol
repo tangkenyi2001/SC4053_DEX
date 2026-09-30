@@ -76,6 +76,29 @@ contract AggregatorRouter is ReentrancyGuard, Ownable2Step, Pausable {
         uint256 deadline; // unix timestamp after which the swap reverts
     }
 
+    /// @notice Parameters for a single cross-chain bridge settlement. Amounts are in `tokenIn`'s
+    ///         smallest units. Unlike {SwapParams} there is no `minOut`/`tokenOut` measurement: the
+    ///         output lands on the destination chain, which a source-chain contract cannot observe,
+    ///         so the slippage floor is enforced by the bridge's own calldata (`toAmountMin`), not
+    ///         here. This router only takes custody on the source chain, skims an optional input-side
+    ///         fee, and forwards the (allowlisted) bridge calldata. `tokenOut`/`toChainId` are
+    ///         informational (event only).
+    /// @dev    Field order/types are part of the external ABI consumed by the frontend
+    ///         (`apps/frontend/src/abi/aggregatorRouter.ts`); do not reorder or retype.
+    struct BridgeParams {
+        address tokenIn; // input token on the source chain, or NATIVE for ETH
+        uint256 amountIn; // total pulled from the caller (smallest units)
+        uint256 bridgeAmount; // amount handed to the bridge; MUST equal the bridge calldata's
+            // fromAmount. The fee is `amountIn - bridgeAmount`.
+        address target; // bridge entrypoint to execute against (must be approved)
+        address allowanceTarget; // spender to approve for tokenIn (often == target); 0 to skip
+        bytes callData; // bridge-supplied calldata
+        uint256 value; // native value to forward to target
+        uint256 deadline; // unix timestamp after which the source tx reverts
+        uint256 toChainId; // destination chain id (informational; emitted in the event)
+        address tokenOut; // destination token (informational; NOT measured on this chain)
+    }
+
     /// @notice Emitted when a target's allowlist status changes.
     event TargetApprovalSet(address indexed target, bool approved);
     /// @notice Emitted when the protocol fee or its recipient changes.
@@ -92,6 +115,19 @@ contract AggregatorRouter is ReentrancyGuard, Ownable2Step, Pausable {
     );
     /// @notice Emitted when the owner rescues stray tokens/ETH.
     event Rescued(address indexed token, address indexed to, uint256 amount);
+    /// @notice Emitted when a cross-chain bridge is initiated on the source chain. `bridgeAmount` is
+    ///         what was handed to the bridge; `fee` is the input-side protocol fee retained. The
+    ///         destination output is NOT known here (it lands on `toChainId` later).
+    event BridgeInitiated(
+        address indexed user,
+        address indexed tokenIn,
+        uint256 toChainId,
+        address tokenOut,
+        address target,
+        uint256 amountIn,
+        uint256 bridgeAmount,
+        uint256 fee
+    );
 
     /// @notice The deadline has passed.
     error DeadlineExpired();
@@ -115,6 +151,10 @@ contract AggregatorRouter is ReentrancyGuard, Ownable2Step, Pausable {
     error FeeTooHigh(uint16 feeBps, uint16 maxFeeBps);
     /// @notice A native (ETH) transfer failed.
     error NativeTransferFailed();
+    /// @notice `bridgeAmount` was zero or exceeded `amountIn`.
+    error InvalidBridgeAmount();
+    /// @notice The implied bridge fee (`amountIn - bridgeAmount`) exceeded the configured `feeBps`.
+    error BridgeFeeTooHigh();
 
     /// @param initialOwner Address that receives ownership (allowlist / fee / pause / rescue rights).
     constructor(address initialOwner) Ownable(initialOwner) {}
@@ -239,6 +279,93 @@ contract AggregatorRouter is ReentrancyGuard, Ownable2Step, Pausable {
         _payOut(p.tokenOut, msg.sender, amountOut);
 
         emit SwapExecuted(msg.sender, p.tokenIn, p.tokenOut, p.target, p.amountIn, amountOut, fee);
+    }
+
+    /// @notice Initiate a cross-chain bridge by forwarding an allowlisted provider's calldata on the
+    ///         source chain, taking custody and skimming an optional input-side fee.
+    /// @dev    A bridge delivers output on the DESTINATION chain, which this contract cannot observe,
+    ///         so — unlike {executeSwap} — there is NO output/`minOut` measurement here. The slippage
+    ///         floor is enforced by the bridge's own calldata (`toAmountMin`); this router adds
+    ///         source-side custody, a trusted-target allowlist, reentrancy protection, approval
+    ///         reset, dust/native refunds, and an optional fee. Robustness invariant: the router
+    ///         approves and the bridge pulls exactly `bridgeAmount`, which is the fromAmount the
+    ///         provider's calldata was built for — so the approval can never mismatch the calldata.
+    ///         The fee (`amountIn - bridgeAmount`) is capped at the configured `feeBps` so a crafted
+    ///         call cannot overcharge the caller.
+    /// @param p The bridge parameters (see {BridgeParams}).
+    function executeBridge(BridgeParams calldata p)
+        external
+        payable
+        nonReentrant
+        whenNotPaused
+    {
+        if (block.timestamp > p.deadline) revert DeadlineExpired();
+        if (p.amountIn == 0) revert ZeroAmount();
+        if (p.bridgeAmount == 0 || p.bridgeAmount > p.amountIn) revert InvalidBridgeAmount();
+        if (!approvedTargets[p.target]) revert TargetNotApproved(p.target);
+        if (p.allowanceTarget != address(0) && !approvedTargets[p.allowanceTarget]) {
+            revert TargetNotApproved(p.allowanceTarget);
+        }
+        // Defense-in-depth: a mis-allowlisted input token can never be used as the call/spender,
+        // closing the `target == token` + `transferFrom` drain vector (see {executeSwap}).
+        if (p.target == p.tokenIn || p.allowanceTarget == p.tokenIn) revert InvalidTarget();
+
+        // Fee is skimmed from the INPUT (the destination output is on another chain, unreachable
+        // here). Cap it at the configured rate so a crafted `bridgeAmount` can't overcharge.
+        uint256 fee = p.amountIn - p.bridgeAmount;
+        if (fee > (p.amountIn * feeBps) / BPS_DENOMINATOR) revert BridgeFeeTooHigh();
+
+        // Snapshot balances before taking custody, to refund any un-consumed input / native after.
+        // `nativeBefore` excludes `msg.value` (already credited): only pre-existing stray ETH.
+        uint256 nativeBefore = address(this).balance - msg.value;
+        uint256 tokenInBefore;
+
+        if (p.tokenIn == NATIVE) {
+            // Native input: the whole input arrives as msg.value; we forward `bridgeAmount` to the
+            // bridge and retain `fee`. Native bridges that require an extra messaging fee BEYOND the
+            // bridged amount are unsupported here (that would need msg.value > amountIn).
+            if (msg.value != p.amountIn || p.value != p.bridgeAmount) revert InvalidNativeValue();
+        } else {
+            // ERC20 input: any msg.value is an extra native messaging fee, forwarded as-is.
+            if (msg.value != p.value) revert InvalidNativeValue();
+            tokenInBefore = _balanceOf(p.tokenIn, address(this));
+            IERC20(p.tokenIn).safeTransferFrom(msg.sender, address(this), p.amountIn);
+            if (p.allowanceTarget != address(0)) {
+                // Approve exactly the bridged amount — never the fee — so the bridge cannot pull it.
+                IERC20(p.tokenIn).forceApprove(p.allowanceTarget, p.bridgeAmount);
+            }
+        }
+
+        // Forward the bridge calldata (bounded revert-data copy guards against a returndata bomb).
+        _executeCall(p.target, p.value, p.callData);
+
+        // Reset any residual approval so the router never leaves standing allowances.
+        if (p.tokenIn != NATIVE && p.allowanceTarget != address(0)) {
+            IERC20(p.tokenIn).forceApprove(p.allowanceTarget, 0);
+        }
+
+        // Pay the protocol fee from the retained input.
+        if (fee > 0) _payOut(p.tokenIn, feeRecipient, fee);
+
+        // Refund any input the bridge did not consume (defensive: a bridge normally pulls exactly
+        // `bridgeAmount`). For ERC20 this is measured above the pre-pull snapshot; the fee has
+        // already left the router, so this refunds only a genuine bridge shortfall to the caller.
+        if (p.tokenIn != NATIVE) {
+            uint256 tokenInNow = _balanceOf(p.tokenIn, address(this));
+            if (tokenInNow > tokenInBefore) {
+                IERC20(p.tokenIn).safeTransfer(msg.sender, tokenInNow - tokenInBefore);
+            }
+        }
+        // Refund leftover native above the pre-call snapshot (unforwarded value, a bridge native
+        // refund, or — for native input — a partial pull).
+        uint256 nativeNow = address(this).balance;
+        if (nativeNow > nativeBefore) {
+            _sendNative(msg.sender, nativeNow - nativeBefore);
+        }
+
+        emit BridgeInitiated(
+            msg.sender, p.tokenIn, p.toChainId, p.tokenOut, p.target, p.amountIn, p.bridgeAmount, fee
+        );
     }
 
     // --------------------------------------------------------------------- //

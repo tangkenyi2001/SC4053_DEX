@@ -211,6 +211,12 @@ export function BridgePanel() {
             gasUsd={quote.winner.gas_cost_usd}
             feeUsd={quote.winner.fee_cost_usd}
             duration={humanDuration(quote.winner.estimated_duration_s)}
+            routerMode={Boolean(quote.router_address)}
+            protocolFee={
+              quote.fee && quote.fee !== "0"
+                ? `${formatAmount(quote.fee, tokenIn.decimals)} ${tokenIn.symbol}`
+                : undefined
+            }
             isUpdating={isFetching}
           />
         ) : isLoading ? (
@@ -236,9 +242,12 @@ function BridgeDetails(props: {
   gasUsd?: number | null;
   feeUsd?: number | null;
   duration?: string;
+  routerMode: boolean;
+  protocolFee?: string;
   isUpdating: boolean;
 }) {
-  const { tool, output, floor, symbol, toChainId, toUsd, gasUsd, feeUsd, duration, isUpdating } = props;
+  const { tool, output, floor, symbol, toChainId, toUsd, gasUsd, feeUsd, duration, routerMode, protocolFee, isUpdating } =
+    props;
   const totalCost = (gasUsd ?? 0) + (feeUsd ?? 0);
   return (
     <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -278,9 +287,16 @@ function BridgeDetails(props: {
             <span className="tabular">${totalCost.toFixed(2)}</span>
           </Row>
         )}
+        {protocolFee && (
+          <Row label="Protocol fee">
+            <span className="tabular">{protocolFee}</span>
+          </Row>
+        )}
       </dl>
       <p className="mt-3 text-xs text-muted-foreground">
-        Executed directly against the bridge (not our router); the guaranteed minimum is enforced on-chain.
+        {routerMode
+          ? "Settled through our AggregatorRouter (on-chain target allowlist + custody); the destination minimum is enforced by the bridge on the far chain."
+          : "Executed directly against the bridge (not our router); the guaranteed minimum is enforced on-chain."}
       </p>
     </div>
   );

@@ -5,9 +5,19 @@ token on each side). LI.FI aggregates 20+ bridges and returns a ready-to-submit
 ``transactionRequest`` plus ``estimate.toAmountMin`` (the guaranteed output, enforced by the bridge's
 own contract) and ``tool`` (which bridge it chose).
 
-Execution is DIRECT from the user's wallet — we do NOT route bridges through AggregatorRouter,
-because a source-chain contract cannot verify a destination-chain minOut (see docs/BACKLOG.md). The
-slippage floor lives in LI.FI's calldata (``toAmountMin``); we surface it as the guarantee.
+The slippage floor always lives in LI.FI's calldata (``toAmountMin``); a source-chain contract can
+never verify a destination-chain minOut, so we surface that as the guarantee. Settlement runs one of
+two ways, chosen by whether a router is configured for the source chain:
+
+* **Router mode** — the caller LI.FI builds calldata for is our AggregatorRouter (``fromAddress`` =
+  router), while the recipient on the destination chain stays the user (``toAddress`` = taker). We
+  quote for the post-fee amount (``bridge_amount`` = amount_in − fee) so the calldata's ``fromAmount``
+  matches exactly what the router approves and forwards. The router adds an on-chain target allowlist
+  and an optional input-side fee.
+* **Direct mode** (fallback) — ``fromAddress`` = ``toAddress`` = taker; the wallet calls the bridge
+  contract directly. ``bridge_amount`` == amount_in, fee = 0.
+
+See docs/BACKLOG.md.
 """
 
 from __future__ import annotations
@@ -50,9 +60,25 @@ class LifiBridgeProvider(BridgeProvider):
         return {"x-lifi-api-key": self.settings.lifi_api_key} if self.settings.lifi_api_key else {}
 
     async def get_bridge_quote(self, req: BridgeRequest) -> BridgeQuote:
-        # Bridges execute directly from the wallet, so the sender/recipient is the taker — never the
-        # router (which only exists on the source chain and can't take custody across chains).
         taker = req.taker or _NULL_ADDRESS
+        router = self.settings.router_address_for(req.from_chain_id)
+
+        if router:
+            # Router mode: the router is the on-chain caller (fromAddress); the user still receives on
+            # the destination chain (toAddress). Skim the input-side fee off the amount we quote so the
+            # calldata's fromAmount == what the router approves/forwards (bridge_amount).
+            amount_in = int(req.amount_in)
+            fee = amount_in * self.settings.router_fee_bps // 10_000
+            bridge_amount = amount_in - fee
+            from_address = router
+            to_address = taker
+        else:
+            # Direct mode: the wallet is both sender and recipient; nothing is skimmed.
+            fee = 0
+            bridge_amount = int(req.amount_in)
+            from_address = taker
+            to_address = taker
+
         resp = await self.client.get(
             f"{self.settings.lifi_api_url.rstrip('/')}/v1/quote",
             params={
@@ -60,9 +86,9 @@ class LifiBridgeProvider(BridgeProvider):
                 "toChain": req.to_chain_id,
                 "fromToken": req.token_in,
                 "toToken": req.token_out,
-                "fromAmount": req.amount_in,
-                "fromAddress": taker,
-                "toAddress": taker,
+                "fromAmount": str(bridge_amount),
+                "fromAddress": from_address,
+                "toAddress": to_address,
                 "slippage": req.slippage_bps / 10_000,
                 "integrator": self.settings.lifi_integrator,
             },
@@ -92,6 +118,9 @@ class LifiBridgeProvider(BridgeProvider):
             call_data=tx["data"],
             value=str(_to_int(tx.get("value"))),
             allowance_target=estimate.get("approvalAddress") or tx["to"],
+            router_address=router or None,
+            bridge_amount=str(bridge_amount),
+            fee=str(fee),
         )
 
 
