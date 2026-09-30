@@ -7,8 +7,9 @@ aggregator whose off-chain engine races quote providers (our internal Tycho rout
 OKX, 0x, Binance, LI.FI), ranks routes by \emph{net output} (output minus gas, in the output
 token's smallest units), and settles the winner through our 
 \texttt{AggregatorRouter}. 
+
 We designed the architecture, drew the diagrams and designed the high level architecture, along with the
-interfaces before using AI to implement the functionality for the functions. Every generated line was read
+interfaces by hand before using AI to implement the functionality for the functions. Every generated line was read
 before it was accepted, and we used Test Driven Development \emph{first} such that ``correct'' was
 defined independently of the generated code. This amounted to \textbf{specification-driven development plus
 test-driven development}. Upon reviewing the code generated, we were able to easily catch bugs and
