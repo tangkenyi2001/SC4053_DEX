@@ -40,21 +40,3 @@ instead of asking it to invent an architecture we would then have to reverse-eng
     (output on the destination chain, guaranteed by the bridge's calldata).}
   \label{fig:routerflow}
 \end{figure}
-
-Off-chain, a FastAPI server exposes \texttt{/quote} (and \texttt{/bridge}) and delegates to a solver
-behind an abstract \texttt{Provider} interface; each adapter wraps one source (\texttt{fynd}, OKX,
-Binance, 0x, LI.FI) and normalises it to a common \texttt{NormalizedQuote}. The solver races all
-adapters in parallel under independent timeouts (a slow one is dropped) and ranks them by net
-output. On-chain, the wallet calls \texttt{AggregatorRouter} with the backend calldata; it forwards
-to the allowlisted provider contract, enforces \texttt{minOut} by measuring the output balance
-delta, and pays out, doing no routing of its own. For the cross-chain case the \texttt{minOut}
-guarantee instead lives in the bridge's own calldata, since the source chain cannot observe the
-destination.
-
-The single entry point is \texttt{executeSwap(SwapParams)} (\texttt{payable}, \texttt{nonReentrant},
-\texttt{whenNotPaused}), carrying the token pair, \texttt{amountIn}/\texttt{minOut}, the allowlisted
-\texttt{target} and \texttt{allowanceTarget}, the provider \texttt{callData}, \texttt{value}, and a
-\texttt{deadline}; admin functions (\texttt{Ownable2Step} + \texttt{Pausable}) manage the allowlist
-and fee. The contract holds almost no state: only the owner-managed allowlist and fee config.
-Approvals are granted just-in-time and reset in the same call, and unspent input is refunded, so no
-balances or approvals persist.
