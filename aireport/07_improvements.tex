@@ -8,13 +8,13 @@ directions.
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=2pt]
   \item[Contract hardening.] Beyond the major fixes: typed custom errors, \texttt{Ownable2Step} so
         an admin handover cannot brick governance, a \texttt{Pausable} kill-switch, and balance-delta
-        accounting robust to fee-on-transfer / rebasing input tokens --- leaving a contract with
+        accounting robust to fee-on-transfer / rebasing input tokens, leaving a contract with
         essentially no standing state.
   \item[Multi-chain routing.] Promoted from Ethereum-only to \textbf{Ethereum, Arbitrum, Base, BSC}:
         \texttt{chain\_id} threaded per request, per-chain RPC and price quoters (Uniswap V3;
         PancakeSwap V3 on BSC), and a frontend chain selector. This extension is also what
         \emph{exposed} the single-chain assumptions of Chapter~\ref{ch:problems}.
-  \item[Broader, honestly ranked sources.] Five same-chain sources --- \texttt{fynd} (AlphaForce),
+  \item[Broader, honestly ranked sources.] Five same-chain sources: \texttt{fynd} (AlphaForce),
         OKX, 0x, Binance, LI.FI (1inch dropped). \textbf{Uniform gas normalisation} lets sources that
         don't self-price gas be ranked on true net output; the UI shows every candidate and the
         network cost driving ranking.
@@ -26,5 +26,5 @@ directions.
 \end{description}
 
 \noindent Finally, the engineering baseline was raised: line-coverage tooling on all three stacks, a
-consolidated report, per-chain deploy tooling, and fork tests proving real settlement --- so future
+consolidated report, per-chain deploy tooling, and fork tests proving real settlement, so future
 AI-assisted changes must pass a measured, meaningful suite.
