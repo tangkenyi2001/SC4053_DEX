@@ -8,9 +8,9 @@ Problems \& Vulnerability Log in \texttt{docs/BACKLOG.md} (updated as each issue
 Seventeen issues were logged in all; Table~\ref{tab:problems} lists the eight most significant
 (every \textbf{HIGH}/\textbf{MED} plus the single-allowlist drain), and the three most severe then
 receive the full four-part breakdown required by the assignment (\texttt{proj\_req.md} \S2.2). The
-remaining nine low-severity items --- degenerate-input guards (\texttt{zero}/identical tokens),
-single-step ownership, and several frontend display and React-key fixes --- are recorded in the
-backlog. Every fix is pinned by a named regression test, re-examined in Chapter~\ref{ch:validation}.
+remaining nine low-severity items are recorded in the backlog: degenerate-input guards
+(\texttt{zero}/identical tokens), single-step ownership, and several frontend display and
+React-key fixes. Every fix is pinned by a named regression test, re-examined in Chapter~\ref{ch:validation}.
 
 % Make underscores in long \texttt{} identifiers breakable so the narrow table columns
 % don't overflow into the margin; scoped to this table only.
@@ -46,7 +46,7 @@ backlog. Every fix is pinned by a named regression test, re-examined in Chapter~
 \endgroup
 
 Two patterns stand out: the contract bugs (1--3) cluster around \emph{cross-transaction value flows
-and state}, and the backend bugs (7--11) share one root cause --- \emph{an assumption that held only
+and state}, and the backend bugs (7--11) share one root cause: \emph{an assumption that held only
 on the one chain the code was first written for}. Both are revisited in Chapter~\ref{ch:lessons}.
 The three most severe issues follow in the required four-part format.
 
@@ -54,7 +54,7 @@ The three most severe issues follow in the required four-part format.
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
   \item[Why AI erred] The dust-refund logic sat only in the ERC-20 branch; the AI never reasoned
         that a native-in swap may not forward all of \texttt{msg.value}, or that a target can send ETH
-        \emph{back} --- it optimised the path it wrote rather than enumerating where value accumulates.
+        \emph{back}; it optimised the path it wrote rather than enumerating where value accumulates.
   \item[Why problematic] Silent user fund loss on every native swap leaving ETH behind; the leftover
         accrued to the router, recoverable only by the owner.
   \item[Fix] Snapshot \texttt{nativeBefore = balance - msg.value}; after the call, when
@@ -66,7 +66,7 @@ The three most severe issues follow in the required four-part format.
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
   \item[Why AI erred] It identified the drain vector (\texttt{target == someToken} +
         \texttt{transferFrom} on standing approvals) but defended it with the owner allowlist alone,
-        trusting the allowlist would never hold a token address --- no in-function backstop.
+        trusting the allowlist would never hold a token address, with no in-function backstop.
   \item[Why problematic] The allowlist becomes a single point of failure: one mistaken
         \texttt{setTargetApproval} of a token silently re-opens the drain.
   \item[Fix] Defense-in-depth: reject any swap where \texttt{target}/\texttt{allowanceTarget} equals
@@ -83,7 +83,7 @@ The three most severe issues follow in the required four-part format.
         that silently encoded the old assumption.
   \item[Why problematic] Silent ranking violations off mainnet: an un-keyed cache prices an L2 swap
         with Ethereum gas ($\sim$50--150$\times$ too high), and a mainnet-only quoter makes a provider
-        without self-priced gas rank on \emph{gross} output --- a costlier route can win.
+        without self-priced gas rank on \emph{gross} output, so a costlier route can win.
   \item[Fix] Per-request \texttt{chain\_id} through all adapters; per-chain RPC and quoters (Uniswap
         V3; PancakeSwap V3 on BSC); gas-price and spender caches keyed by chain/endpoint.
   \item[Evidence] Found by a live smoke test (identical 3.3633\,gwei across three chains); pinned by
