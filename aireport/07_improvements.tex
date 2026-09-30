@@ -2,22 +2,26 @@
 \label{ch:improvements}
 % Functional additions, architectural modifications, optimizations beyond base AI.
 
-Beyond fixing the defects in Chapter~\ref{ch:problems}, the team extended the base AI output in four
-directions.
+The AI was good at executing. Given a spec and a fixed interface, it built features quickly and
+across all three stacks at once. What it was less good at was restraint: left to its own judgement it
+tended to over-build, adding abstraction, configuration, and even whole features we had not asked
+for. Our refinement work therefore went in two directions, extending the base output where we wanted
+more and trimming it back where the AI had done too much.
 
+\section{Extensions}
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=2pt]
-  \item[Contract hardening.] Beyond the major fixes: typed custom errors, \texttt{Ownable2Step} so
-        an admin handover cannot brick governance, a \texttt{Pausable} kill-switch, and balance-delta
+  \item[Contract hardening.] Beyond the major fixes: typed custom errors, \texttt{Ownable2Step} so an
+        admin handover cannot brick governance, a \texttt{Pausable} kill-switch, and balance-delta
         accounting robust to fee-on-transfer / rebasing input tokens, leaving a contract with
         essentially no standing state.
   \item[Multi-chain routing.] Promoted from Ethereum-only to \textbf{Ethereum, Arbitrum, Base, BSC}:
         \texttt{chain\_id} threaded per request, per-chain RPC and price quoters (Uniswap V3;
         PancakeSwap V3 on BSC), and a frontend chain selector. This extension is also what
         \emph{exposed} the single-chain assumptions of Chapter~\ref{ch:problems}.
-  \item[Broader, honestly ranked sources.] Five same-chain sources: \texttt{fynd} (AlphaForce),
-        OKX, 0x, Binance, LI.FI (1inch dropped). \textbf{Uniform gas normalisation} lets sources that
-        don't self-price gas be ranked on true net output; the UI shows every candidate and the
-        network cost driving ranking.
+  \item[Broader, honestly ranked sources.] Five same-chain sources: \texttt{fynd} (AlphaForce), OKX,
+        0x, Binance, LI.FI. \textbf{Uniform gas normalisation} lets sources that don't self-price gas
+        be ranked on true net output; the UI shows every candidate and the network cost driving
+        ranking.
   \item[Cross-chain bridging.] A distinct \texttt{/bridge} path with its own models and a bounded
         race (ranked by the provider-guaranteed \texttt{toAmountMin}). Bridges settle through
         \texttt{executeBridge} (on-chain allowlist + an input-side fee capped on-chain) or fall back
@@ -25,6 +29,14 @@ directions.
         floor stays in the bridge's own calldata.
 \end{description}
 
-\noindent Finally, the engineering baseline was raised: line-coverage tooling on all three stacks, a
+\section{Trimming what the AI over-built}
+Refinement also meant cutting. The clearest case was a full transaction-simulation module the AI had
+authored on its own initiative: it was never wired into the solver and imported nowhere, so it added
+surface and confusion for no benefit, and we deleted it as dead code. We also dropped the 1inch
+provider to keep the source roster to ones we could verify live, rather than carrying a source we
+could not exercise. In general, we preferred the smaller version of what the AI produced, cutting
+unused abstraction and configuration so the codebase stayed something we could audit by hand.
+
+\noindent Finally, we raised the engineering baseline: line-coverage tooling on all three stacks, a
 consolidated report, per-chain deploy tooling, and fork tests proving real settlement, so future
 AI-assisted changes must pass a measured, meaningful suite.
