@@ -3,13 +3,13 @@
 % Structural design, contract interfaces, state management first proposed by AI.
 
 We designed the high-level architecture and drew every diagram in this chapter ourselves,
-\textbf{without AI}. It is a three-tier structure: a thin client, an off-chain routing engine, and a minimal on-chain
-settlement contract (Figure~\ref{fig:frontend}). Drawing it ourselves was what let us drive the AI
-rather than the other way round: because we had already settled the tiers, the boundaries between
-them, and where each responsibility lived, we could point the AI at one component at a time and have
-it fill in the concrete structure (the module breakdown, contract interface, adapter classes, and
-state model) against a design we already understood, instead of asking it to invent an architecture
-we would then have to reverse-engineer.
+\textbf{without AI}. It is a three-tier structure: a thin client, an off-chain routing engine, and a
+minimal on-chain settlement contract (Figures~\ref{fig:frontend} and~\ref{fig:routerflow}). Drawing
+it ourselves was what let us drive the AI rather than the other way round: because we had already
+settled the tiers, the boundaries between them, and where each responsibility lived, we could point
+the AI at one component at a time and have it fill in the concrete structure (the module breakdown,
+contract interface, adapter classes, and state model) against a design we already understood,
+instead of asking it to invent an architecture we would then have to reverse-engineer.
 
 \begin{figure}[htbp]
   \centering
@@ -17,19 +17,6 @@ we would then have to reverse-engineer.
   \caption{Three-tier flow: quotes from the off-chain backend, transaction via the wallet.}
   \label{fig:frontend}
 \end{figure}
-
-\section{Off-chain engine}
-A FastAPI server exposes \texttt{/quote} (and \texttt{/bridge}) and delegates to a solver behind an
-abstract \texttt{Provider} interface; each adapter wraps one source (\texttt{fynd}, OKX, Binance,
-0x, LI.FI) and normalises it to a common \texttt{NormalizedQuote}. The solver races all adapters in
-parallel under independent timeouts (a slow one is dropped) and ranks them by net output.
-
-\section{On-chain settlement}
-The wallet calls \texttt{AggregatorRouter} with the backend calldata; it forwards to the allowlisted
-provider contract, enforces \texttt{minOut} by measuring the output balance delta, and pays out. It
-does no routing. For the cross-chain case (Figure~\ref{fig:routerflow}), the \texttt{minOut}
-guarantee instead lives in the bridge's own calldata, since the source chain cannot observe the
-destination.
 
 \begin{figure}[htbp]
   \centering
@@ -39,12 +26,20 @@ destination.
   \label{fig:routerflow}
 \end{figure}
 
-\section{Contract interface and state}
+Off-chain, a FastAPI server exposes \texttt{/quote} (and \texttt{/bridge}) and delegates to a solver
+behind an abstract \texttt{Provider} interface; each adapter wraps one source (\texttt{fynd}, OKX,
+Binance, 0x, LI.FI) and normalises it to a common \texttt{NormalizedQuote}. The solver races all
+adapters in parallel under independent timeouts (a slow one is dropped) and ranks them by net
+output. On-chain, the wallet calls \texttt{AggregatorRouter} with the backend calldata; it forwards
+to the allowlisted provider contract, enforces \texttt{minOut} by measuring the output balance
+delta, and pays out, doing no routing of its own. For the cross-chain case the \texttt{minOut}
+guarantee instead lives in the bridge's own calldata, since the source chain cannot observe the
+destination.
+
 The single entry point is \texttt{executeSwap(SwapParams)} (\texttt{payable}, \texttt{nonReentrant},
 \texttt{whenNotPaused}), carrying the token pair, \texttt{amountIn}/\texttt{minOut}, the allowlisted
 \texttt{target} and \texttt{allowanceTarget}, the provider \texttt{callData}, \texttt{value}, and a
 \texttt{deadline}; admin functions (\texttt{Ownable2Step} + \texttt{Pausable}) manage the allowlist
 and fee. The contract holds almost no state: only the owner-managed allowlist and fee config.
 Approvals are granted just-in-time and reset in the same call, and unspent input is refunded, so no
-balances or approvals persist. Off-chain, the shared model in \texttt{app/models.py} is mirrored by
-hand in the frontend types, with all amounts as integer strings in smallest units.
+balances or approvals persist.
