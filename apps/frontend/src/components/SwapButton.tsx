@@ -167,7 +167,8 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
   return (
     <Button
       size="lg"
-      className="mt-4 w-full text-base"
+      // White-box CTA (matches the cards): override the default primary fill.
+      className="mt-4 w-full border border-border bg-card text-base font-semibold text-card-foreground shadow-sm hover:border-black hover:bg-black hover:text-white disabled:opacity-100 disabled:text-muted-foreground disabled:hover:border-border disabled:hover:bg-card disabled:hover:text-muted-foreground"
       disabled={disabled}
       onClick={action ?? (needsApproval ? onApprove : onSwap)}
     >
