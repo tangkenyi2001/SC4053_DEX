@@ -3,14 +3,14 @@
 % Comprehensive inventory. Source = docs/BACKLOG.md Problems & Vulnerability Log.
 % For every MAJOR issue, use the four-part breakdown (proj_req.md §2.2).
 
-This chapter inventories the defects found while auditing the AI-generated code, drawn from the
-Problems \& Vulnerability Log in \texttt{docs/BACKLOG.md} (updated as each issue was discovered).
-Seventeen issues were logged in all; Table~\ref{tab:problems} lists the eight most significant
-(every \textbf{HIGH}/\textbf{MED} plus the single-allowlist drain), and the three most severe then
-receive the full four-part breakdown required by the assignment (\texttt{proj\_req.md} \S2.2). The
-remaining nine low-severity items are recorded in the backlog: degenerate-input guards
-(\texttt{zero}/identical tokens), single-step ownership, and several frontend display and
-React-key fixes. Every fix is pinned by a named regression test, re-examined in Chapter~\ref{ch:validation}.
+This chapter lists the bugs and vulnerabilities we found while auditing the AI-generated code, taken
+from the Problems \& Vulnerability Log in \texttt{docs/BACKLOG.md}, which we updated as we found each
+one. We logged seventeen issues in total. Table~\ref{tab:problems} summarises the eight most
+significant (every \textbf{HIGH} and \textbf{MED}, plus the approval-drain), and the three most
+serious then get the full four-part breakdown asked for in \texttt{proj\_req.md}~\S2.2. The remaining
+low-severity items (degenerate-input guards, single-step ownership, and some frontend display and
+React-key fixes) are in the backlog. Every fix has a regression test, revisited in
+Chapter~\ref{ch:validation}.
 
 % Make underscores in long \texttt{} identifiers breakable so the narrow table columns
 % don't overflow into the margin; scoped to this table only.
