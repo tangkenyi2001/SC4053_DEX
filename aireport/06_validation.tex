@@ -44,3 +44,18 @@ lived in revert branches that line coverage alone can miss. We treat coverage as
 not proof}: almost every bug in Chapter~\ref{ch:problems} passed the AI's original happy-path tests,
 so reliability came from the adversarial, test-first cases above, with coverage only ensuring they
 actually reach the dangerous code.
+
+\begin{table}[H]
+  \centering
+  \caption{Line coverage across the three stacks (\texttt{npm run coverage}, 2026-09-30).}
+  \label{tab:coverage}
+  \begin{tabular}{@{}lccl@{}}
+    \toprule
+    \textbf{Stack} & \textbf{Line coverage} & \textbf{Tests} & \textbf{Scope} \\
+    \midrule
+    Backend (\texttt{app/})       & 100.0\% & 99  & solver, pricing, endpoints, 5 adapters + bridge \\
+    Contracts (\texttt{src/})     & 100.0\% & 56  & \texttt{AggregatorRouter.sol} (line + branch); +4 fork \\
+    Frontend (\texttt{src/})      & 99.7\%  & 130 & components, hooks, and lib logic \\
+    \bottomrule
+  \end{tabular}
+\end{table}
