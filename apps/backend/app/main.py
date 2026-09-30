@@ -9,22 +9,25 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.bridge import build_bridge_providers, build_bridge_response, is_rate_limited, solve_bridge
 from app.config import get_settings
-from app.models import QuoteRequest, QuoteResponse
+from app.models import BridgeRequest, BridgeResponse, QuoteRequest, QuoteResponse
 from app.payload import build_response
 from app.pricing import fetch_gas_price_wei, fetch_token_out_per_wei
 from app.providers import build_providers
-from app.solver import solve
+from app.solver import filter_executable, solve
 
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # One shared HTTP client for all providers, reused across requests (connection pooling).
-    async with httpx.AsyncClient(timeout=httpx.Timeout(settings.provider_timeout_s + 1)) as client:
+    # One shared HTTP client for all providers, reused across requests (connection pooling). The
+    # client timeout covers the slower bridge race; the swap race stays bounded by asyncio.wait_for.
+    async with httpx.AsyncClient(timeout=httpx.Timeout(settings.bridge_timeout_s + 1)) as client:
         app.state.http = client
         app.state.providers = build_providers(settings, client)
+        app.state.bridge_providers = build_bridge_providers(settings, client)
         yield
 
 
@@ -56,6 +59,25 @@ async def quote(req: QuoteRequest) -> QuoteResponse:
     ranked = await solve(
         app.state.providers, req, settings.provider_timeout_s, gas_price_wei, fallback_price
     )
+    # Only offer routes the on-chain router can actually settle (allowlisted target); otherwise a
+    # non-executable winner (e.g. 0x's WETH<->ETH unwrap via the WETH contract) would revert.
+    ranked = filter_executable(ranked, req.chain_id)
     if not ranked:
         raise HTTPException(status_code=502, detail="No provider returned a quote in time")
     return build_response(winner=ranked[0], candidates=ranked, req=req)
+
+
+@app.post("/bridge", response_model=BridgeResponse)
+async def bridge(req: BridgeRequest) -> BridgeResponse:
+    # Cross-chain race: rank bridge providers by guaranteed destination output (min_amount_out).
+    # The winner carries either a router-mode payload (settle through AggregatorRouter.executeBridge)
+    # or a direct-wallet payload, chosen per source chain inside the adapter (see lifi_bridge.py).
+    ranked, errors = await solve_bridge(app.state.bridge_providers, req, settings.bridge_timeout_s)
+    if not ranked:
+        if is_rate_limited(errors):
+            raise HTTPException(
+                status_code=503,
+                detail="Bridge provider is rate-limited right now — set LIFI_API_KEY to raise limits, or retry shortly.",
+            )
+        raise HTTPException(status_code=502, detail="No bridge route found in time")
+    return build_bridge_response(winner=ranked[0], candidates=ranked, req=req)

@@ -4,8 +4,25 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
+from app.config import Settings, get_settings
 from app.models import NormalizedQuote, QuoteRequest
 from app.providers.base import Provider
+
+
+@pytest.fixture(autouse=True)
+def _isolate_dotenv():
+    """Keep the developer's local .env (deployed routers, real API keys) out of unit tests, so tests
+    depend only on the Settings they construct explicitly. Restores afterwards."""
+    original = Settings.model_config.get("env_file")
+    Settings.model_config["env_file"] = None
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        Settings.model_config["env_file"] = original
+        get_settings.cache_clear()
 
 SAMPLE_REQUEST = QuoteRequest(
     token_in="0xTokenIn",

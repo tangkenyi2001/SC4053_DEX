@@ -1,13 +1,16 @@
 import { http, createConfig } from "wagmi";
-import { mainnet } from "wagmi/chains";
+import { mainnet, arbitrum, base, bsc } from "wagmi/chains";
 import { injected } from "wagmi/connectors";
 
-// Minimal wagmi config: injected (MetaMask/Rabby) connector on mainnet.
-// Add more chains/connectors as the project needs them.
+// Injected (MetaMask/Rabby) connector across the four supported chains. Keep this chain set in sync
+// with lib/chains.ts SUPPORTED_CHAINS and the backend's DEFAULT_RPC_URLS.
 export const wagmiConfig = createConfig({
-  chains: [mainnet],
+  chains: [mainnet, arbitrum, base, bsc],
   connectors: [injected()],
   transports: {
     [mainnet.id]: http(),
+    [arbitrum.id]: http(),
+    [base.id]: http(),
+    [bsc.id]: http(),
   },
 });

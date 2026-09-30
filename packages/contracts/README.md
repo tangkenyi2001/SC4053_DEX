@@ -23,12 +23,27 @@ forge test --match-test test_HappyPath            # a single test
 
 Fork tests read `RPC_URL` (and optional `FORK_BLOCK`) and **skip** if `RPC_URL` is unset.
 
-## Deploy
+## Deploy (per chain)
+
+The router is deployed **once per chain**. `Deploy.s.sol` deploys `AggregatorRouter` and then
+allowlists that chain's provider settlement + allowance contracts automatically — the set is chosen
+by `block.chainid` from [`script/ApprovedTargets.sol`](script/ApprovedTargets.sol) (fynd / OKX / 0x
+/ Binance / LI.FI same-chain, captured live from the backend). Bridges are **not** listed there:
+they execute directly from the wallet, not through the router.
 
 ```bash
-RPC_URL=https://... PRIVATE_KEY=0x... forge script script/Deploy.s.sol --rpc-url $RPC_URL --broadcast
-# then setTargetApproval() for each provider settlement + allowance contract
+# Ethereum (1) / Arbitrum (42161) / Base (8453) / BSC (56) — same command, per chain RPC:
+RPC_URL=https://<chain-rpc> PRIVATE_KEY=0x... \
+  forge script script/Deploy.s.sol --rpc-url $RPC_URL --broadcast
 ```
+
+After each deploy, record the address in the frontend env so the swap button can execute on that
+chain: `VITE_ROUTER_<chainId>` (e.g. `VITE_ROUTER_8453=0x...`). Until then the UI correctly shows
+"Router not configured" for that chain.
+
+**Maintaining the allowlist:** provider settlement contracts can be upgraded/rotated. If a provider
+starts returning a new `target`/`allowanceTarget`, add it to `ApprovedTargets.sol` and either
+redeploy or call `setTargetApproval(newTarget, true)` on the live router (owner only).
 
 ## Security surface (for the AI Audit Report)
 

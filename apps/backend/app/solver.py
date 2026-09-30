@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from app.config import APPROVED_TARGETS
 from app.models import NormalizedQuote, QuoteRequest
 from app.pricing import gas_cost_in_token_out
 from app.providers.base import Provider
@@ -83,6 +84,21 @@ def enrich_net_output(
 def rank(quotes: list[NormalizedQuote]) -> list[NormalizedQuote]:
     """Sort quotes best-first by net output. Deterministic tie-break by provider name."""
     return sorted(quotes, key=lambda q: (-int(q.net_output), q.provider))
+
+
+def filter_executable(quotes: list[NormalizedQuote], chain_id: int) -> list[NormalizedQuote]:
+    """Drop quotes the router can't settle: the target must be an allowlisted contract for the chain.
+
+    A route whose ``target`` isn't allowlisted would revert on-chain (``TargetNotApproved`` / the
+    ``target == token`` guard) — e.g. 0x settles WETH<->ETH via the WETH contract itself. Such a
+    route must never be offered as the winner. If the chain has no allowlist, or filtering would
+    leave nothing, pass the quotes through unchanged (transparency over an empty response).
+    """
+    allowed = APPROVED_TARGETS.get(chain_id)
+    if not allowed:
+        return quotes
+    executable = [q for q in quotes if q.target_contract.lower() in allowed]
+    return executable or quotes
 
 
 async def solve(

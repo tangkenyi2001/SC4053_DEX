@@ -55,28 +55,48 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [x] OKX approve-spender cache keyed by `chain_id` (was a single instance slot).
 - [x] `Settings.router_address_for(chain_id)` — resolves the custody/sender router per chain;
   non-default chains fall back to the taker until their router is deployed.
-- [ ] Per-chain deployed `AggregatorRouter` addresses + per-chain approved-target allowlist
-  (deferred to Phase 5 / M2 "default approved targets per chain").
-- [ ] Frontend: chain selector, wagmi chains, per-chain token lists, per-chain router map, consume
-  `VITE_CHAIN_ID` (Phase 2).
+- [x] Per-chain approved-target allowlist registry (`script/ApprovedTargets.sol`) + deploy script
+  that applies it by `block.chainid` (Phase 5). Actual per-chain deployment (broadcast) is a manual
+  step (needs a funded deployer key).
+- [x] **Frontend multi-chain (Phase 2):** chain selector (`ChainSelect`), wagmi chains
+  `[mainnet, arbitrum, base, bsc]`, per-chain token lists (curated + LI.FI + paste-address),
+  per-chain router map (`lib/chains.routerAddressFor`), `VITE_CHAIN_ID` now consumed
+  (`DEFAULT_CHAIN_ID`), and mainnet un-hardcoded in the swap button / explorer links. Verified in
+  the browser (chain switch resets the pair; BSC loads WBNB/USDT + LI.FI list). tsc clean, 12
+  vitest pass, production build OK.
+- [ ] Per-chain deployed router addresses in env (`VITE_ROUTER_<chainId>`) once contracts ship
+  (Phase 5) — until then the swap button correctly shows "Router not configured" per chain.
 
 ### M2 — Router contract & tests
 - [x] `AggregatorRouter.sol` (allowlist, reentrancy, minOut, deadline, dust refund, fee)
 - [x] Unit tests (happy path, reverts, fee, access control, reentrancy)
 - [x] Mainnet-fork execution test (real Uniswap V2 calldata)
-- [ ] Run Slither / static analysis on the router; triage findings
-- [ ] Decide fee policy (bps + recipient) and default approved targets per chain
-- [ ] Deploy to a testnet; record address in `.env` / README
+- [x] Run Slither / static analysis on the router; triage findings (Slither clean of actionable
+  findings on `AggregatorRouter.sol`; remaining flags are guarded-reentrancy false positives,
+  the intended deadline `block.timestamp` check, and by-design payout `call`s — see log rows 11–16)
+- [x] Default approved targets per chain — `script/ApprovedTargets.sol` (fynd/OKX/0x/Binance/LI.FI
+  settlement + spender addresses, captured live per chain); `Deploy.s.sol` applies them by chain id.
+- [ ] Decide fee policy (bps + recipient) — router supports it (`setFee`), value TBD.
+- [ ] Deploy to a testnet/mainnet per chain and record `VITE_ROUTER_<chainId>` (manual — needs a
+  funded key). Tooling is ready and fork-verified.
 
 ### M3 — Frontend
 - [x] Swap UI, wallet connect, quote card, execute hook
 - [ ] ERC-20 allowance check + `approve` flow before `executeSwap`
-- [~] Real token list / search (search UI added; still backed by hardcoded `COMMON_TOKENS`)
+- [x] Real token list / search — per-chain LI.FI token list (keyless) merged with curated defaults,
+  plus paste-any-address resolution via on-chain ERC-20 metadata (`useTokenList`, `TokenSelect`)
 - [x] Tx status tracking (pending/confirmed/failed) via `useWaitForTransactionReceipt` (`SwapButton.tsx`)
 - [x] Handle backend `502 no quote` and revert reasons in the UI (`lib/errors.ts`)
 - [x] Rebuild UI on Tailwind + shadcn/ui; add Tycho/fynd route graph (Framing A)
 - [x] Wire the route graph to the backend: add optional `route` to `NormalizedQuote` and project
   fynd's `route.swaps` in `providers/fynd.py` (external providers stay route-less)
+- [x] **Token + chain logos:** `TokenBadge` takes each token's `logoURI` (curated + LI.FI wide
+  list) instead of monogram-only; `ChainSelect` shows chain logos (LI.FI icons, color-dot fallback).
+- [x] **Branding:** provider `fynd` displays as **AlphaForce** (our native Tycho router) via
+  `lib/providers.providerLabel` — the backend id stays `fynd` for logic/tests.
+- [x] **User-selectable route:** `ProviderPanel` candidates are clickable; the chosen route drives
+  the headline, the form's "You receive" (`chosenOutput`), and execution — `minOut` is recomputed
+  for the picked route so the on-chain floor matches what's shown.
 
 ### M4 — Integration & validation
 - [ ] End-to-end on a fork/testnet: quote → execute → settle
@@ -92,6 +112,66 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [ ] §6 Validation Process & Testing Strategy (pytest / Foundry / Slither / fork)
 - [ ] §7 Improvements & Refinements
 - [ ] §8 Lessons Learned
+
+### M6 — Bridge / cross-chain (Phase 3–4)
+- [x] Backend `/bridge` endpoint + `BridgeRequest` / `BridgeQuote` / `BridgeResponse` models,
+  distinct from swap (cross-chain output can't use the router's balance-delta minOut).
+- [x] LI.FI cross-chain adapter (`providers/lifi_bridge.py`) — `fromChain != toChain`, supports
+  cross-chain-to-different-token. Live-verified: Base WETH→Arbitrum USDC, Ethereum USDC→BSC USDT,
+  Arbitrum USDC→Base USDC (each returns tool, toAmountMin floor, duration, USD gas/fee).
+- [x] Bridge solver (`bridge.py`) — bounded parallel race, ranks by `min_amount_out` (LI.FI's
+  `toAmountMin`, the provider-enforced floor); source gas and dest output are on different chains,
+  so the swap solver's single-chain `net = amount_out − gas_cost` doesn't apply.
+- [x] Larger bridge race bound (`BRIDGE_TIMEOUT_MS=6000`) — cross-chain routing is legitimately
+  slower than a same-chain swap.
+- [x] Frontend Swap|Bridge tab (`App` `ModeTabs`) + `BridgePanel` (dual chain/token selectors,
+  live route-details card) + direct-wallet execution (`useExecuteBridge`: approve → send, no router)
+  + guardrails: pinned LI.FI-diamond target allowlist (`isTrustedBridgeTarget`), approve only the
+  provider's spender, guaranteed-minimum surfaced, LI.FI `scan.li.fi` cross-chain status link.
+  Verified in-browser (Ethereum USDC → Arbitrum USDC via Across). Disconnected quotes use a preview
+  taker for indicative rates (LI.FI 502s on the zero address); connecting refetches with the real
+  taker before execute.
+- [ ] Optional 2nd bridge provider (OKX cross-chain) to keep the "race" narrative for bridges.
+- [x] Bridges settle through `AggregatorRouter.executeBridge` when a router is configured for the
+  source chain (**router mode**), else direct-wallet (**direct mode**). New contract fn + `BridgeParams`
+  (no `minOut`/`tokenOut` measured), `MockBridgeTarget`, and 19 unit tests. Backend `lifi_bridge.py`
+  sets `fromAddress=router`/`toAddress=user` and quotes the post-fee `bridge_amount` in router mode;
+  response carries `router_address`/`bridge_amount`/`fee`. Frontend `useExecuteBridge` approves the
+  router and calls `executeBridge` (with a router-address guard), falling back to direct mode.
+- [x] Cross-chain live-fork test (`test/fork/BridgeLiveExecution.t.sol` + `run-bridge-live.sh`) —
+  deploys a fresh router on a fork of each source chain and runs a REAL `POST /bridge` calldata
+  through `executeBridge` (source-leg proof).
+
+**Architecture decision (feeds audit §4/§5/§7) — UPDATED:** bridges may now settle through
+`AggregatorRouter.executeBridge` (router mode) instead of direct-wallet. The router still CANNOT
+enforce a destination-chain `minOut` — the output never lands on the source chain — so that guarantee
+remains *structurally* unenforceable cross-chain; the slippage floor still lives in the bridge's own
+calldata (`toAmountMin`), surfaced as `minimum_output`. What router mode DOES add on the source side:
+an on-chain trusted-target allowlist (replacing the frontend-only `isTrustedBridgeTarget` check),
+custody + reentrancy + approval-reset + dust refunds, and an optional **input-side** protocol fee
+(bridges fee the input, since the output is unreachable; swaps fee the output). The fee is taken via
+an explicit `bridge_amount` (= the bridge calldata's `fromAmount` = what the router approves/forwards),
+with `fee = amountIn − bridgeAmount` **capped at `feeBps`** on-chain — so the approval can never
+mismatch the calldata (no fund-loss failure mode; drift only ever fails safe). The prior objection (a
+forwarder adds attack surface for a check it can't perform) is accepted as a real trade-off: router
+mode trades a little more source-side surface for the allowlist + fee, and is opt-in per chain
+(`ROUTER_<id>`); chains without a configured router fall back to direct mode. Same-chain swaps are
+unchanged (`executeSwap`); the swap-vs-bridge path is still selected by `from_chain_id == to_chain_id`.
+
+### M7 — Deploy tooling & per-chain allowlist (Phase 5)
+- [x] `script/ApprovedTargets.sol` — per-chain registry of the exact settlement `target` +
+  allowance `spender` each swap provider returns (fynd / OKX / 0x / Binance / LI.FI same-chain),
+  captured live from the running backend on 2026-09-30, EIP-55 checksummed.
+- [x] `Deploy.s.sol` deploys `AggregatorRouter` and allowlists that chain's targets automatically
+  (selected by `block.chainid`); one command per chain.
+- [x] `test/DeployApprovals.t.sol` — every supported chain has a non-empty, zero-free target set
+  that approves on a fresh router; unlisted addresses stay disallowed; unsupported chain is empty.
+- [x] **Fork dry-run passed** against live mainnet state (keyless public RPC): deploy → allowlist →
+  execute a real Uniswap V2 WETH→DAI swap through the router, output ≥ minOut, user paid out
+  (`test/fork/ForkExecution.t.sol`). Contracts: **11 tests** (10 + 1 fork).
+- [x] `.env.example` documents `VITE_ROUTER_<chainId>`; the frontend reads them per chain.
+- [ ] Actual per-chain broadcast + record addresses (manual — needs a funded deployer key).
+- [ ] Slither / static analysis pass on the router; fee policy value.
 
 ---
 
@@ -112,6 +192,12 @@ raw material for audit-report §5.
 | 8 | Gas normalization assumed the native token is ETH — the quoter map held only mainnet WETH and OKX/Binance scan for the `ETH`/`WETH` symbol; on BSC gas is BNB, so gas was unpriceable → 0 → gross ranking | Mainnet-centric assumption ("wrapped native == WETH") baked into the gas oracle | Same net-output ranking violation, specific to BSC | Per-chain wrapped-native map (WBNB on 56) + **PancakeSwap V3** QuoterV2 so BNB→token_out is quoted on-chain and gas is normalized for providers that don't self-price it | `test_pricing.py::test_token_out_per_wei_bsc_targets_pancake_quoter` |
 | 9 | A single global `aggregator_router_address` was encoded by all five adapters as the custody/sender in provider calldata; per-chain router deployments make that address wrong on every chain but one | One env var for "the router" under a single-chain deployment assumption | Calldata bound to the wrong custody contract on other chains → funds pulled from / approved to the wrong address | `router_address_for(chain_id)` returns the configured router only for its own chain and `""` elsewhere, so other chains safely fall back to the taker; full per-chain map lands in Phase 5 | `test_config.py::test_router_address_only_resolves_for_the_configured_chain` |
 | 10 | `fetch_gas_price_wei` cached one global gas price with no chain key; within the 5s TTL, chains queried after the first were served the **first** chain's gas price (mainnet ~1 gwei leaked to Arbitrum/Base, whose real gas is ~0.02 / ~0.006 gwei) | The gas-price cache was written for a single-chain backend, so its TTL slot keyed nothing — there was only ever one chain | Net-output ranking corruption on every chain after the first: an L2 swap priced with ~50–150× too-high gas mis-ranks providers by gas units, and it's silent (no error) | Key the cache by the primary RPC URL, which identifies the chain's endpoint; each chain caches independently | **Found by the live multi-chain smoke test** (identical 3.3633 gwei across ETH/Arb/Base); `test_pricing.py::test_gas_price_cache_is_keyed_by_endpoint`; re-run shows ETH 1.0 / Arb 0.02 / Base 0.006 / BSC 1.0 gwei |
+| 11 | **[HIGH] `AggregatorRouter.executeSwap` never refunded leftover native (ETH):** unforwarded `msg.value` (when `p.value < amountIn` on a native-in swap) and any ETH a target refunds were left in the contract — recoverable only by the owner via `rescue`, i.e. lost to the user | The dust-refund logic was written for the ERC20 path only (`if (p.tokenIn != NATIVE)`); the AI mirrored the ERC20 refund but never reasoned about native leftovers or a target sending ETH back mid-swap | Direct, silent user fund loss on every native swap that doesn't forward 100% of `msg.value` or whose target returns change; funds accrue to the router and only the owner can retrieve them | Snapshot `nativeBefore = address(this).balance - msg.value`; after the call, when `tokenOut != NATIVE`, refund `balance - nativeBefore` to the caller (covers both unforwarded value and provider ETH refunds) | `test_NativeIn_RefundsUnforwardedAndProviderRefund` (user net-spends only the ETH the provider consumed; router balance ends 0) |
+| 12 | **[MED] Returndata bomb / griefing on the provider call:** `(ok, ret) = target.call(...)` allocated the full returndata on every call and `revert SwapCallFailed(ret)` bubbled it unbounded — an allowlisted-but-buggy/hostile target could return ~100 KB to blow up the caller's gas | AI used the idiomatic high-level `call` + bubble-everything pattern without considering returndata size as an attacker/griefer-controlled input | Gas-griefing / failed-tx cost inflation for users; unbounded memory expansion in the revert path | Replaced with a `memory-safe` assembly call that ignores returndata on success and, on failure, copies at most `MAX_RETURNDATA = 256` bytes before reverting `SwapCallFailed` — enough to stay debuggable, bounded against a bomb | `test_ReturnBomb_IsBounded` (100 KB revert payload trimmed; router revert data < 1 KB and still decodes to `SwapCallFailed`) |
+| 13 | **[LOW] `tokenIn == tokenOut` corrupted balance-delta accounting:** with identical in/out tokens, the pulled input inflates the "received" measurement and the two snapshots collide, producing nonsensical refund/`minOut` results | The balance-delta design implicitly assumed distinct in/out tokens; the AI never added the invariant | A malformed/degenerate route could pass `minOut` off the input it just pulled, or strand funds; confusing, unaudited state | Added an explicit `IdenticalTokens` guard at the top of `executeSwap` | `test_RevertWhen_IdenticalTokens` |
+| 14 | **[LOW] Approval-drain vector rested solely on the allowlist:** the headline `target == token` + `transferFrom` drain was defended only by the owner allowlist — one bad `setTargetApproval` of a token address would re-open it | The AI documented the vector but relied on a single administrative control with no in-function backstop | Single point of failure for the contract's most catastrophic vector (draining standing user approvals) | Defense-in-depth: reject any swap where `target` or `allowanceTarget == tokenIn`, so a mis-allowlisted token can never be used as the settlement call/spender | `test_RevertWhen_TargetEqualsTokenIn`, `test_RevertWhen_AllowanceTargetEqualsTokenIn` |
+| 15 | **[LOW] Zero-amount swaps accepted:** `amountIn == 0` executed a no-op swap (wasted gas, misleading `SwapExecuted` event) | No input-validation guard on `amountIn`; AI assumed callers always pass a positive amount | Junk events pollute the off-chain indexer/audit trail; wasted gas | Added a `ZeroAmount` guard | `test_RevertWhen_ZeroAmount` |
+| 16 | **[LOW] Single-step ownership transfer (`Ownable`):** admin rights (allowlist / fee / pause / rescue) could be transferred to a wrong or unreachable address in one irreversible step, permanently bricking governance | AI used plain `Ownable` as the default access-control base | A fat-fingered `transferOwnership` would freeze the allowlist and disable pause/rescue forever | Upgraded to OpenZeppelin `Ownable2Step` (explicit `acceptOwnership` handshake); also replaced `require(string)` reverts with typed custom errors (`FeeTooHigh`, `NativeTransferFailed`) for gas + tooling clarity | `test_Ownable2Step_Handover` (ownership only moves after the new owner accepts) |
 
 > Row 1 is a worked example showing the expected level of detail — replace or extend it with the
 > issues your team actually finds. Candidate areas to probe: reentrancy, access control, slippage
