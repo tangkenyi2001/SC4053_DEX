@@ -44,8 +44,10 @@ React-key fixes) are in the backlog. Every fix has a regression test, to rectify
 
 Two patterns stand out: the contract bugs (1--3) cluster around \emph{cross-transaction value flows
 and state}, and the backend bugs (7--11) share one root cause: \emph{an assumption that held only
-on the one chain the code was first written for}. Both are revisited in Chapter~\ref{ch:lessons}.
-The three most severe issues follow in the required four-part format.
+on the one chain the code was first written for}. 
+
+
+Here we dive into the three most severe issues.
 
 \subsection*{Major issue 1: native ETH silently lost in \texttt{executeSwap} (Log \#1)}
 \begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
