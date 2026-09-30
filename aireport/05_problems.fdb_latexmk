@@ -1,0 +1,18 @@
+# Fdb version 4
+["pdflatex"] 1790763577.60697 "/Users/ken/Documents/Code/SC4053_DEX/aireport/05_problems.tex" "05_problems.pdf" "05_problems" 1790763578.00618 2
+  "/Users/ken/Documents/Code/SC4053_DEX/aireport/05_problems.tex" 1790763577.53684 8051 2e12fab2c79145bb75cdd3fc16bc8ecc ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmbx10.tfm" 1136768653 1328 c834bbb027764024c09d3d2bf908b5f0 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmti10.tfm" 1136768653 1480 aa8e34af0eb6a2941b776984cf1dfdc4 ""
+  "/usr/local/texlive/2026/texmf-dist/fonts/tfm/public/cm/cmtt10.tfm" 1136768653 768 1321e9409b4137d6fb428ac9dc956269 ""
+  "/usr/local/texlive/2026/texmf-dist/web2c/texmf.cnf" 1770478701 43630 e9fa012910491fe5ae08a72c3c2997a7 ""
+  "/usr/local/texlive/2026/texmf-var/fonts/map/pdftex/updmap/pdftex.map" 1773547699 5541377 04880c840ca220163a28f1a3af0ee662 ""
+  "/usr/local/texlive/2026/texmf-var/web2c/pdftex/pdflatex.fmt" 1773547561 3636761 68e400d284b8357dce9399d6db17a058 ""
+  "/usr/local/texlive/2026/texmf.cnf" 1772409725 577 648cd9f92f9c0eac486f4c71c85cfbbe ""
+  "05_problems.aux" 1790763445.78734 32 3985256e7290058c681f74d7a3565a19 "pdflatex"
+  "05_problems.tex" 1790763577.53684 8051 2e12fab2c79145bb75cdd3fc16bc8ecc ""
+  (generated)
+  "05_problems.aux"
+  "05_problems.log"
+  "05_problems.pdf"
+  (rewritten before read)

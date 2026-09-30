@@ -1,0 +1,12 @@
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces User-facing flow. The frontend fetches quotes from the off-chain backend and submits the settlement transaction through the user's wallet; the two paths are independent.}}{14}{figure.4.1}%
+\contentsline {figure}{\numberline {4.2}{\ignorespaces Off-chain engine. The FastAPI server delegates to the solver, which races a set of provider adapters; each adapter delegates to one external source. \texttt {fynd}/Tycho (grey) is our own router; the rest are external aggregator APIs.}}{15}{figure.4.2}%
+\contentsline {figure}{\numberline {4.3}{\ignorespaces On-chain settlement. \texttt {AggregatorRouter} takes custody, forwards the winning provider's calldata to an allowlisted target, and returns \texttt {tokenOut} to the user's wallet after enforcing \texttt {minOut} and the deadline.}}{16}{figure.4.3}%
+\contentsline {figure}{\numberline {4.4}{\ignorespaces The router's two settlement paths. For a same-chain swap the router forwards the provider's calldata, the trade executes against DEX pools, and \texttt {tokenOut} returns to the wallet. For a cross-chain swap it forwards to an allowlisted bridge instead; the output is delivered on the destination chain, so it cannot be measured here.}}{17}{figure.4.4}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }

@@ -1,0 +1,110 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.3 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated by
+% biber as required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+
+\refsection{0}
+  \datalist[entry]{none/global//global/global/global}
+    \entry{peng2023copilot}{misc}{}{}
+      \name{author}{4}{}{%
+        {{hash=369e0707d779067ef33cd3650d376b11}{%
+           family={Peng},
+           familyi={P\bibinitperiod},
+           given={Sida},
+           giveni={S\bibinitperiod}}}%
+        {{hash=526e8a3059738e61d532a18f3d59db17}{%
+           family={Kalliamvakou},
+           familyi={K\bibinitperiod},
+           given={Eirini},
+           giveni={E\bibinitperiod}}}%
+        {{hash=1c037448415af95b0de60ccd6832f5fd}{%
+           family={Cihon},
+           familyi={C\bibinitperiod},
+           given={Peter},
+           giveni={P\bibinitperiod}}}%
+        {{hash=d3c2cc443c71254678269de10d61d61c}{%
+           family={Demirer},
+           familyi={D\bibinitperiod},
+           given={Mert},
+           giveni={M\bibinitperiod}}}%
+      }
+      \strng{namehash}{d4ef2548433d417ed0a08049928b3fc1}
+      \strng{fullhash}{6af98bcfb7fccfb9ca88b04097c016fa}
+      \strng{fullhashraw}{6af98bcfb7fccfb9ca88b04097c016fa}
+      \strng{bibnamehash}{6af98bcfb7fccfb9ca88b04097c016fa}
+      \strng{authorbibnamehash}{6af98bcfb7fccfb9ca88b04097c016fa}
+      \strng{authornamehash}{d4ef2548433d417ed0a08049928b3fc1}
+      \strng{authorfullhash}{6af98bcfb7fccfb9ca88b04097c016fa}
+      \strng{authorfullhashraw}{6af98bcfb7fccfb9ca88b04097c016fa}
+      \field{sortinit}{1}
+      \field{sortinithash}{4f6aaa89bab872aa0999fec09ff8e98a}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{eprintclass}{cs.SE}
+      \field{eprinttype}{arXiv}
+      \field{howpublished}{arXiv:2302.06590}
+      \field{title}{The Impact of {AI} on Developer Productivity: Evidence from {GitHub} {Copilot}}
+      \field{year}{2023}
+      \verb{eprint}
+      \verb 2302.06590
+      \endverb
+    \endentry
+    \entry{perry2023insecure}{inproceedings}{}{}
+      \name{author}{4}{}{%
+        {{hash=870d9d472005ff00b274c820215cb86f}{%
+           family={Perry},
+           familyi={P\bibinitperiod},
+           given={Neil},
+           giveni={N\bibinitperiod}}}%
+        {{hash=4824ec99d0d073bcffe0fc4d0aee8c24}{%
+           family={Srivastava},
+           familyi={S\bibinitperiod},
+           given={Megha},
+           giveni={M\bibinitperiod}}}%
+        {{hash=ac480063a097b769bae5aa33cd291d46}{%
+           family={Kumar},
+           familyi={K\bibinitperiod},
+           given={Deepak},
+           giveni={D\bibinitperiod}}}%
+        {{hash=9ef331cc9e5b527723547dfa1becd8cf}{%
+           family={Boneh},
+           familyi={B\bibinitperiod},
+           given={Dan},
+           giveni={D\bibinitperiod}}}%
+      }
+      \strng{namehash}{e7fd0bf45a7412619bd3482ac127b371}
+      \strng{fullhash}{6d3bc62be6735e39fb90b29f7228b69f}
+      \strng{fullhashraw}{6d3bc62be6735e39fb90b29f7228b69f}
+      \strng{bibnamehash}{6d3bc62be6735e39fb90b29f7228b69f}
+      \strng{authorbibnamehash}{6d3bc62be6735e39fb90b29f7228b69f}
+      \strng{authornamehash}{e7fd0bf45a7412619bd3482ac127b371}
+      \strng{authorfullhash}{6d3bc62be6735e39fb90b29f7228b69f}
+      \strng{authorfullhashraw}{6d3bc62be6735e39fb90b29f7228b69f}
+      \field{sortinit}{2}
+      \field{sortinithash}{8b555b3791beccb63322c22f3320aa9a}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{Proceedings of the 2023 ACM SIGSAC Conference on Computer and Communications Security (CCS)}
+      \field{title}{Do Users Write More Insecure Code with {AI} Assistants?}
+      \field{year}{2023}
+      \field{pages}{2785\bibrangedash 2799}
+      \range{pages}{15}
+    \endentry
+  \enddatalist
+\endrefsection
+\endinput
+
