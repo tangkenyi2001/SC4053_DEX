@@ -2,21 +2,21 @@
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
 
-This report audits the AI-assisted development of the \textbf{Alpha Force Aggregator}, a DEX
+This report audits the AI-assisted development of the \textbf{AlphaForce Aggregator}, a DEX
 aggregator whose off-chain engine races quote providers (our internal Tycho router \texttt{fynd},
 OKX, 0x, Binance, LI.FI), ranks routes by \emph{net output} (output minus gas, in the output
 token's smallest units), and settles the winner through our 
 \texttt{AggregatorRouter}. 
 
-We designed the architecture, drew the diagrams and designed the high level architecture, along with the
-interfaces by hand before using AI to implement the functionality for the functions. Every generated line was read
-before it was accepted, and we used Test Driven Development \emph{first} such that correct was
+We designed the high-level architecture, drew the diagrams, and specified the
+interfaces by hand before using AI to implement the function bodies. Every generated line was read
+before it was accepted, and we used Test-Driven Development \emph{first} such that correctness was
 defined independently of the generated code. This amounted to \textbf{specification-driven development plus
 test-driven development}. Upon reviewing the code generated, we were able to easily catch bugs and
 drive the development as we had taken the time to understand the project requirements and the high level architecture.
 
-During the development, we noted down where the AI made mistakes and wrote tests to correct it.
-We did validation via Foundry unit/fork tests,
-\texttt{pytest}, Vitest, and Slither reached 100\% coverage on the router and backend. We learned that
+During development, we noted where the AI made mistakes and wrote tests to correct them.
+We validated with Foundry unit and fork tests, \texttt{pytest}, and Vitest --- reaching 100\% line
+coverage on the router and backend --- alongside Slither static analysis on the contract. We learned that
 AI is good at writing code when scoped to a certain feature but under-reasons about cross-transaction state and stale assumptions.
 By decomposing problems up front and combining Test-Driven and Spec-Driven Development, we gave the AI a clear structure to generate code correctly.

@@ -25,7 +25,7 @@ The audit revealed two consistent blind spots behind almost every logged issue.
 \textbf{Cross-transaction state and value flows:} the AI reasons well about the path it writes but
 under-enumerates where value can leak across a transaction (native-refund loss, returndata bomb,
 identical-token collision, single-allowlist drain), the failures most dangerous in a contract
-because they lose funds silently. \textbf{Stale assumptions:} the backend cluster (Logs \#7--\#11)
+because they lose funds silently. \textbf{Stale assumptions:} the backend cluster (Logs \#6--\#10)
 all trace to an assumption true only when the code was first written (one chain), encoded in caches
 that keyed nothing.
 
