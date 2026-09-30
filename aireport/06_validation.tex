@@ -6,7 +6,7 @@
 \section{Test-driven development}
 Because we were working with AI, we needed a way to validate the code generated, and  testing was our main check on it.
 Hence, we designed the intended behaviour of a unit (especially each contract path and the
-net-output/gas math) was pinned by a test \emph{before or alongside} the implementation, and the AI
+net-output/gas math) which was pinned by a test \emph{before or alongside} the implementation, and the AI
 was told to make that test pass rather than to write the code and its tests together. This mattered
 because an AI that writes both in one pass tends to bake the same blind spot into each; deciding the
 test first is what caught, and now guards against, the defects in Chapter~\ref{ch:problems}.
