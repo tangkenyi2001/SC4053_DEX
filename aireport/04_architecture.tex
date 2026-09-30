@@ -2,12 +2,131 @@
 \label{ch:architecture}
 % Structural design, contract interfaces, state management first proposed by AI.
 
-TODO --- overview of the initial AI-proposed architecture, contract interfaces, and
-state management.
+Given the specification in Chapter~\ref{ch:spec}, Claude Code proposed a three-tier structure that
+maps cleanly onto the one architectural rule: a thin client, an off-chain routing engine, and a
+minimal on-chain settlement contract. This chapter presents that structure as three views ---
+the user-facing flow, the off-chain engine, and the on-chain settlement path --- followed by the
+contract interface and state model the AI proposed.
 
-% \begin{figure}[htbp]
-%   \centering
-%   \includegraphics[width=0.9\textwidth]{figures/architecture.png}
-%   \caption{System architecture proposed by the AI tooling.}
-%   \label{fig:architecture}
-% \end{figure}
+\section{System overview}
+Figure~\ref{fig:frontend} shows the user-facing flow. The frontend has exactly two outbound
+responsibilities, which reflect the off-chain/on-chain split: it fetches \emph{quotes} from the
+backend (a plain HTTP request, no wallet needed), and it submits the \emph{transaction} through
+the user's wallet. The backend never holds keys and never broadcasts a transaction; the wallet
+never talks to the backend. This separation means a compromised or unavailable backend can, at
+worst, fail to produce a quote --- it can never move a user's funds.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/frontend.png}
+  \caption{User-facing flow. The frontend fetches quotes from the off-chain backend and submits
+    the settlement transaction through the user's wallet; the two paths are independent.}
+  \label{fig:frontend}
+\end{figure}
+
+\section{Off-chain engine}
+Figure~\ref{fig:offchain} shows the backend the AI generated. A FastAPI server exposes the
+\texttt{POST /quote} (and later \texttt{POST /bridge}) endpoint and delegates to a \emph{Solver
+Service}. The solver depends only on an abstract \texttt{Provider} interface; each concrete
+\emph{adapter} wraps one upstream source and normalises its response into a common
+\texttt{NormalizedQuote}. The five same-chain adapters are \texttt{fynd} (our internal
+Tycho-based router --- the native \emph{AlphaForce} engine the product is named after --- surfaced
+in the UI as \emph{AlphaForce}), OKX, Binance, 0x, and LI.FI. Adding or
+removing a source is a matter of writing an adapter and registering it in \texttt{build\_providers}
+--- the solver never changes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/offchain.png}
+  \caption{Off-chain engine. The FastAPI server delegates to the solver, which races a set of
+    provider adapters; each adapter delegates to one external source. \texttt{fynd}/Tycho (grey)
+    is our own router; the rest are external aggregator APIs.}
+  \label{fig:offchain}
+\end{figure}
+
+The solver embodies the two invariants from Chapter~\ref{ch:spec}:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Bounded parallel race.} All adapters are queried concurrently
+        (\texttt{asyncio.gather}); each is wrapped in an independent \texttt{asyncio.wait\_for}
+        timeout. A provider that times out or raises is dropped from the race and never blocks or
+        fails the overall response. Critically, the adapters themselves apply \emph{no} timeout
+        and \emph{never} swallow errors --- the solver owns timeout and fallback so the race stays
+        bounded and observable in one place.
+  \item \textbf{Net-output ranking.} Surviving quotes are ranked by net output ($\text{amount\_out}$
+        minus gas cost), both in the output token's smallest units. A single uniform gas price (fetched once per request, on the
+        request's own chain) is applied to every provider's gas \emph{units}, and an on-chain
+        price quote converts gas into output-token units even for providers that do not return
+        token prices. Ties break deterministically by provider name.
+\end{itemize}
+
+\section{On-chain settlement}
+Figure~\ref{fig:onchain} shows the on-chain path. The wallet calls \texttt{AggregatorRouter}
+with the backend-supplied \texttt{calldata}; the router takes custody, forwards that calldata to
+the allowlisted provider contract (which trades against the underlying DEX pools), enforces the
+slippage floor by measuring the output balance delta, and pays the output token back to the user.
+The router performs \emph{no} routing of its own --- it is a guarded forwarder.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/onchain.png}
+  \caption{On-chain settlement. \texttt{AggregatorRouter} takes custody, forwards the winning
+    provider's calldata to an allowlisted target, and returns \texttt{tokenOut} to the user's
+    wallet after enforcing \texttt{minOut} and the deadline.}
+  \label{fig:onchain}
+\end{figure}
+
+Figure~\ref{fig:routerflow} restates the same idea end-to-end in plain terms, and shows where the
+cross-chain case diverges. For a \emph{same-chain} swap the router can see the output land, so it
+checks the user really received at least the promised amount before paying out. For a
+\emph{cross-chain} swap the output arrives on a different chain that the source-chain contract can
+never observe, so the amount guarantee is carried inside the bridge's own instructions
+(\texttt{toAmountMin}) rather than checked by our router; the router's job there is limited to the
+safety wrapper --- pre-approved targets only, deadline, single-entry execution, and refunds --- plus
+an optional fee taken on the input side.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/router-flow.png}
+  \caption{The router's two settlement paths. For a same-chain swap the router forwards the
+    provider's calldata, the trade executes against DEX pools, and \texttt{tokenOut} returns to the
+    wallet. For a cross-chain swap it forwards to an allowlisted bridge instead; the output is
+    delivered on the destination chain, so it cannot be measured here.}
+  \label{fig:routerflow}
+\end{figure}
+
+\section{Contract interface and state}
+The contract's external interface is deliberately small. The core entry point is:
+
+\begin{lstlisting}[caption={\texttt{AggregatorRouter} core interface (abridged).}]
+struct SwapParams {
+  address tokenIn;  uint256 amountIn;  address tokenOut;  uint256 minOut;
+  address target;   address allowanceTarget;  bytes callData;
+  uint256 value;    uint256 deadline;
+}
+function executeSwap(SwapParams calldata p)
+  external payable nonReentrant whenNotPaused returns (uint256 amountOut);
+
+// admin (Ownable2Step + Pausable)
+function setTargetApproval(address target, bool approved) external onlyOwner;
+function setFee(uint16 newFeeBps, address newRecipient) external onlyOwner;
+function pause() / unpause() / rescue(address token, address to, uint256 amount);
+\end{lstlisting}
+
+\textbf{State management.} The design has almost no persistent state, which is the point: the only
+durable storage is the owner-managed \texttt{approvedTargets} allowlist and the fee configuration
+(\texttt{feeBps}, \texttt{feeRecipient}). \texttt{executeSwap} is atomic and \texttt{nonReentrant};
+the input approval is granted just-in-time and reset to zero within the same call, and every
+unspent input (ERC-20 \emph{and} native) is refunded --- so the router holds no standing balances
+or allowances between transactions. Output is always measured by balance delta, never taken from
+the provider's claimed figure. This ``no standing state'' property is what makes the contract
+tractable to audit: there is no cross-transaction state for an attacker to corrupt.
+
+\textbf{The frontend/backend contract.} Off-chain, the shared data model lives in
+\texttt{apps/\allowbreak backend/\allowbreak app/\allowbreak models.py} (Pydantic) and is mirrored by hand in
+\texttt{apps/\allowbreak frontend/\allowbreak src/\allowbreak types/\allowbreak quote.ts} (TypeScript). All token amounts are integer strings in
+smallest units across the JSON boundary, converted to viem \texttt{BigInt} on the client. The
+backend returns the winner plus every candidate that answered (for quote transparency in the UI),
+along with the \texttt{target\_contract}, \texttt{call\_data}, \texttt{value},
+\texttt{minimum\_output}, and \texttt{deadline} that the frontend passes straight into
+\texttt{executeSwap}.

@@ -3,11 +3,81 @@
 % Unit tests (Foundry/pytest/vitest), static analysis (Slither), manual review,
 % testnet simulation.
 
-\begin{itemize}[leftmargin=1.4em]
-  \item \textbf{Contracts:} Foundry (\texttt{forge test}), including RPC fork tests
-        (skipped when \texttt{RPC\_URL} is unset). TODO
-  \item \textbf{Backend:} \texttt{uv run pytest}. TODO
-  \item \textbf{Frontend:} \texttt{vitest} plus \texttt{tsc --noEmit} for type checks. TODO
-  \item \textbf{Static analysis:} TODO (e.g., Slither).
-  \item \textbf{Manual review / testnet simulation:} TODO
-\end{itemize}
+Testing was the primary trust boundary for AI-generated code: a change was not considered done
+until an independently readable test pinned the intended behaviour. Validation combined automated
+suites on all three tiers, static analysis of the contract, mainnet-fork simulation with real
+provider calldata, and manual review focused on the areas where the AI proved weakest
+(Chapter~\ref{ch:lessons}). Table~\ref{tab:validation} summarises the layers.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Validation layers and their coverage.}
+  \label{tab:validation}
+  \begin{tabular}{@{}p{0.20\textwidth}p{0.24\textwidth}p{0.40\textwidth}@{}}
+    \toprule
+    \textbf{Layer} & \textbf{Tooling} & \textbf{What it covers} \\
+    \midrule
+    Contracts (unit) & Foundry (\texttt{forge test}) & Happy path, every revert (deadline, slippage, target/allowance allowlist, identical/zero, invalid native value), fee math, access control, reentrancy, dust/native refunds, returndata bound, bridge path. \\
+    Contracts (fork) & Foundry mainnet/L2 fork & Executes \emph{real} provider calldata end-to-end (e.g.\ Uniswap V2 WETH$\to$DAI) through a freshly deployed router and asserts output $\ge$ \texttt{minOut}. Skips when \texttt{RPC\_URL} is unset. \\
+    Backend & \texttt{pytest} + \texttt{pytest-asyncio} & Net-output ranking, timeout/fallback race, per-chain gas/price caches, slippage/min-output math, each adapter's normalisation and chain handling (providers mocked). \\
+    Frontend & Vitest + Testing Library, \texttt{tsc --noEmit} & Formatting, quote display, error mapping, provider/route panels, chain/token selection, execution-hook guards; type checking. \\
+    Static analysis & Slither & Whole-contract scan of \texttt{AggregatorRouter.sol}. \\
+    Manual / simulation & Code review + live smoke tests & Value-flow and cross-transaction review; live multi-chain quote runs that surfaced Log~\#8. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Automated suites and coverage}
+Because the code was AI-generated, testing was not a formality but the primary mechanism by which we
+established that the AI's output was actually reliable. We therefore made coverage
+\emph{measured and consolidated} across all three stacks --- itself a fix (Logs \#16, \#17), since
+untested revert branches had previously been hiding real bugs. A single \texttt{npm run coverage}
+runs every suite and writes a shared \texttt{coverage-\allowbreak summary.md}; the figures in
+Table~\ref{tab:coverage} are from the run of 30 September 2026.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Test coverage of the AI-assisted codebase (\texttt{npm run coverage}, 2026-09-30).}
+  \label{tab:coverage}
+  \begin{tabular}{@{}p{0.24\textwidth}rrp{0.34\textwidth}@{}}
+    \toprule
+    \textbf{Stack} & \textbf{Tests} & \textbf{Line cov.} & \textbf{Scope} \\
+    \midrule
+    Backend (\texttt{app/}) & 99 & \textbf{100.0\%} & Solver, pricing, payload, endpoints, all five adapters + bridge \\
+    Contracts (\texttt{src/}) & 56 (+4 fork) & \textbf{100.0\%} & \texttt{AggregatorRouter.sol} lines \emph{and} branches; fork tests excluded from the \% (need RPC) \\
+    Frontend (\texttt{src/}) & 130 & \textbf{99.7\%} & Components, hooks, and lib logic; wallet/wagmi glue excluded (see \texttt{vite.config.ts}) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent The per-file breakdown reinforces the point: every backend module reports 100\% (from
+\texttt{config.py} and \texttt{pricing.py} through each provider adapter), and every frontend module
+is at 100\% except \texttt{BridgePanel.tsx} at 98.4\% --- the only file keeping the frontend a
+fraction below full coverage. On the contract, \emph{branch} coverage (not just line coverage)
+reaches 100\%, which matters because the audited bugs lived in revert branches (native refund,
+returndata bound, identical-token guard) that line coverage alone can miss.
+
+Crucially, this coverage is treated as \emph{insurance, not proof}. Almost every bug in
+Chapter~\ref{ch:problems} passed the AI's original happy-path tests; high coverage did not prevent
+them, because the same blind spot that produced a bug also produced its test. What the coverage
+guarantees is narrower but still essential: each specific failure mode we found now has a named
+regression test pinning it closed, and no revert branch is left unexercised where the next such bug
+could hide. Reliability of AI-assisted code came from \emph{adversarial} tests written against the
+AI's grain (Chapter~\ref{ch:lessons}), with coverage ensuring those tests actually reach the
+dangerous code.
+
+\section{Static analysis with Slither}
+Slither was run against \texttt{AggregatorRouter.sol} and its findings triaged. After the fixes in
+Chapter~\ref{ch:problems}, it reports no actionable issues; the remaining flags are understood and
+accepted: guarded-reentrancy false positives (the functions are \texttt{nonReentrant}), the
+intended \texttt{block.timestamp} deadline comparison, and the by-design payout \texttt{call}s for
+native transfers. This triage is recorded in the backlog alongside the code.
+
+\section{Fork simulation with real calldata}
+Unit tests use mock targets, so they cannot prove the router settles a \emph{real} provider's
+calldata. The fork tests close that gap: they fork live chain state over an RPC endpoint, deploy a
+fresh router, allowlist the real targets, and execute genuine calldata (a real Uniswap V2 swap for
+the same-chain path, and a real \texttt{POST /bridge} payload through \texttt{executeBridge} for the
+cross-chain source leg), asserting the user is paid at least \texttt{minOut}. These are the
+strongest evidence that the off-chain/on-chain contract actually holds end-to-end. They skip
+gracefully when \texttt{RPC\_URL} is unset so the default suite needs no network.

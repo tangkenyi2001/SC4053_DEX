@@ -2,15 +2,29 @@
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
 
-This report audits the AI-assisted development of a \textbf{Meta-DEX Aggregator}: an
-off-chain engine that races quote providers (fynd / OKX / 1inch), ranks candidate
-routes by \emph{net output} (amount out minus gas cost, in the output token's smallest
-units), and returns the winning provider's target contract and pre-built calldata for
-the user to execute through an allowlist-only settlement router,
-\texttt{AggregatorRouter}. The core architectural principle is that \emph{routing is
-off-chain and the contract only settles}: the router takes custody, forwards calldata to
-an allowlisted target, and enforces \texttt{minOut}, \texttt{deadline}, and reentrancy
-guards, without any on-chain pathfinding.
+This report audits the AI-assisted development of the \textbf{Alpha Force Aggregator}, a meta-DEX
+aggregator: an off-chain engine that races quote providers (our internal Tycho-based router \texttt{fynd},
+OKX, 0x, Binance, and LI.FI), ranks candidate routes by \emph{net output} (amount out minus
+gas cost, in the output token's smallest units), and returns the winning provider's target
+contract and pre-built calldata for the user to execute through an allowlist-only settlement
+router, \texttt{AggregatorRouter}. The core architectural principle is that \emph{routing is
+off-chain and the contract only settles}: the router takes custody, forwards calldata to an
+allowlisted target, and enforces \texttt{minOut}, \texttt{deadline}, and reentrancy guards,
+without any on-chain pathfinding.
 
-TODO: summarize, in a few sentences, the AI tooling used, the most significant issues
-uncovered, how they were fixed, and the key lessons learned.
+Development was driven end-to-end with \textbf{Claude Code} (an agentic CLI assistant), steered
+by a checked-in specification (\texttt{CLAUDE.md}), a living design document
+(\texttt{docs/\allowbreak architecture.md}), and a running Problems \& Vulnerability Log
+(\texttt{docs/\allowbreak BACKLOG.md}) that doubles as the raw material for this audit. The AI produced the
+polyglot monorepo (React/Vite frontend, FastAPI backend, Foundry contracts) quickly and largely
+correctly, but critical review surfaced \textbf{seventeen} logged defects. The most significant
+were on-chain: a native-ETH refund omission that silently lost user funds on native swaps, an
+unbounded returndata-copy that allowed gas griefing, and an approval-drain vector that rested on
+a single allowlist. Off-chain, several single-chain assumptions (global gas-price and spender
+caches, a mainnet-only price quoter) silently corrupted the net-output ranking once the system
+became multi-chain. Each was fixed and pinned by a regression test; validation combined Foundry
+unit and mainnet-fork tests, \texttt{pytest}, Vitest, and Slither static analysis, reaching
+100\% line coverage on the router and backend. The key lesson: AI accelerates breadth-first
+construction dramatically but reliably under-reasons about cross-transaction state, value flows,
+and assumptions that were true only at the moment the code was written --- exactly the areas an
+audit must interrogate.

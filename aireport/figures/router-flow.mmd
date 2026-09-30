@@ -1,0 +1,33 @@
+flowchart LR
+    W["User Wallet"]
+
+    subgraph SRC["Source chain"]
+        direction LR
+        R["AggregatorRouter"]
+        P["Provider Contract<br/>(allowlisted)"]
+        B["Bridge Contract<br/>(allowlisted)"]
+        POOL[("DEX Pools")]
+        R -->|forwards callData| P
+        P --> POOL
+        R -->|forwards callData| B
+    end
+
+    subgraph DST["Destination chain"]
+        direction LR
+        D["User receives<br/>tokenOut"]
+    end
+
+    W -->|"executeSwap / executeBridge + callData"| R
+    POOL -.tokenOut.-> W
+    B -.->|"bridges (async)"| D
+    D -.tokenOut.-> W
+
+    classDef wallet fill:#f5f5f5,stroke:#555,color:#000;
+    classDef router fill:#eae6fb,stroke:#6c5ce7,color:#000;
+    classDef prov fill:#e3f0fb,stroke:#2b6cb0,color:#000;
+    classDef pool fill:#e3f7e8,stroke:#2e7d32,color:#000;
+    class W wallet;
+    class R router;
+    class P,B prov;
+    class POOL pool;
+    class D pool;

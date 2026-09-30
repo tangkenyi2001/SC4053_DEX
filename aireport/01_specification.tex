@@ -3,25 +3,144 @@
 % Core requirements, smart-contract logic, and UI features intended
 % BEFORE engaging AI tools.
 
-\section{Overview}
-The system is a \textbf{Meta-DEX Aggregator}. TODO: describe the requirements the team
-intended to build before any AI involvement.
+\section{Problem statement}
+Liquidity on Ethereum is fragmented across many venues --- constant-product pools,
+concentrated-liquidity pools, stable-swap pools, and, increasingly, proprietary AMMs
+(propAMMs) where a market maker actively manages pricing. The same token pair can trade in several
+of these simultaneously, each with different depth, fees, and price impact. Swapping directly on a
+single pool means accepting that pool's price and slippage, which is avoidable cost, especially for
+larger orders and less liquid tokens. Existing aggregators solve part of this, but they differ in
+the sources they cover and in how they route, so the best available price for a given pair and size
+varies between them, and users typically see only a final quote --- not the path, the split across
+venues, or the per-hop impact.
 
-\section{The one architectural rule}
-Routing is off-chain; the contract only settles. The backend races quote providers
-(fynd / OKX / 1inch), ranks by \emph{net output},
+The project's goal, fixed before any AI tooling was engaged, was to build an aggregator that
+searches for efficient routes across Ethereum liquidity, treats external aggregators and propAMMs
+as additional liquidity sources, and evaluates whether combining these sources can improve
+\emph{net output (after gas)} relative to swapping on a single pool --- while presenting the result
+transparently. Four specific problems framed the work:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Fragmented liquidity} --- trading against one pool causes avoidable price impact.
+  \item \textbf{Limited route visibility} --- users see a quote but not how it was reached.
+  \item \textbf{Uneven source coverage} --- any single routing tool may miss a better option.
+  \item \textbf{Under-integrated newer liquidity} --- propAMMs price differently but are not
+        consistently included in routing.
+\end{enumerate}
+
+\section{Intended feature set}
+The initial specification, drawn directly from the project brief, organised the intended system
+into the feature areas in Table~\ref{tab:initial-spec}. These are the requirements the team
+intended to build \emph{before} engaging AI tools; how they were realised (and where scope was
+deliberately re-cut) is the subject of Section~\ref{sec:scoping} and Chapter~\ref{ch:improvements}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Initial specification, by feature area (from the project brief).}
+  \label{tab:initial-spec}
+  \begin{tabular}{@{}p{0.26\textwidth}p{0.62\textwidth}@{}}
+    \toprule
+    \textbf{Area} & \textbf{Intended requirements} \\
+    \midrule
+    Liquidity indexing & Index pool state for major AMMs (Uniswap V2/V3, Curve) --- reserves,
+      liquidity, fee tiers, token metadata per block; maintain a token graph (tokens as nodes,
+      pools as edges); filter low-liquidity pools and unsafe tokens (fee-on-transfer, honeypots). \\
+    Routing engine & Single- and multi-hop routes; split an order across pools/paths to cut price
+      impact; compare candidates on \emph{net output} (output minus estimated gas); simulate swaps
+      locally so quotes reflect execution, not spot price; exact-input first, exact-output later. \\
+    External aggregator quotes & Query other aggregators in parallel and compare with the internal
+      route; route through an external source when it gives a better net output; fall back to
+      internal routing on timeout / failed / stale responses. \\
+    propAMM integration & Include propAMM liquidity as an additional source; apply validity-window
+      and freshness checks (quotes expire / depend on oracle updates); optimise them against passive
+      pools on price. \\
+    User interface & Token-pair selection with search and balances; amount input with an output
+      quote; real-time display of the chosen route (paths, split \%, venues, per-hop fees and
+      impact); quote details (expected output, minimum received, price impact, gas); refresh with a
+      freshness indicator; slippage settings, wallet connect, approval, confirmation, tx status. \\
+    Execution & A router contract that executes multi-hop / split swaps atomically; on-chain
+      slippage protection reverting below the minimum; standard approvals with Permit2 as an option. \\
+    Testing & Unit tests for routing math; fork-based tests against mainnet state; pre-submission
+      simulation of full swaps; comparison of quotes against direct pool swaps across sample pairs
+      and sizes. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{The key scoping decision}
+\label{sec:scoping}
+The single most consequential decision --- made by the team, before implementation --- was
+\emph{how} to obtain routing quality. Building a from-scratch on-chain indexer, a token graph, and a
+split-route solver is a large, high-risk effort, and the resulting on-chain routing logic is
+exactly the kind of complex, fund-handling code that is hardest to audit. The team therefore
+adopted a \textbf{meta-aggregator} architecture, branded the \textbf{Alpha Force Aggregator}, that
+satisfies the brief's \emph{intent} while drastically shrinking the on-chain surface:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Indexing, the token graph, and split routing are delegated}, not re-implemented.
+        Our internal source, \texttt{fynd}, is a Tycho-based router that indexes on-chain pool state
+        and solves split/multi-hop routes; the external aggregators (OKX, 0x, Binance, LI.FI) each
+        bring their own coverage. This directly addresses \emph{fragmented liquidity} and
+        \emph{uneven source coverage} --- rather than betting on one indexer, we race several.
+  \item \textbf{propAMMs and external aggregators are first-class sources.} Each is wrapped in an
+        adapter and competes in the same net-output ranking as passive-pool routes, with freshness
+        handled by the bounded race (stale/slow sources are simply dropped).
+  \item \textbf{Route visibility is preserved.} The UI shows every candidate that answered and, for
+        the route-transparent \texttt{fynd} source, the per-hop path and splits --- addressing
+        \emph{limited route visibility}.
+\end{itemize}
+
+\subsection{The one architectural rule}
+This decision crystallised into a single inviolable rule: \emph{routing is off-chain; the contract
+only settles.} The backend races quote providers, ranks them by \emph{net output},
 \[
   \text{net} = \text{amount\_out} - \text{gas\_cost\_in\_token\_out},
 \]
 both in the output token's smallest units, and returns the winning provider's
-\texttt{targetContract} plus pre-built \texttt{calldata}. \texttt{AggregatorRouter} only
-takes custody, forwards calldata to an \emph{allowlisted} target, and enforces
-\texttt{minOut} / \texttt{deadline} / reentrancy guards. No routing or pathfinding logic
-lives on-chain.
+\texttt{targetContract} plus pre-built \texttt{calldata}. \texttt{AggregatorRouter} takes custody,
+forwards the calldata to an \emph{allowlisted} target, and enforces \texttt{minOut} /
+\texttt{deadline} / reentrancy guards --- but performs no routing or pathfinding of its own. This
+keeps the on-chain attack surface small and auditable while routing quality comes from competition
+between specialised sources. Notably, it re-scopes two brief items: the ``router contract that
+executes multi-hop / split swaps'' becomes a \emph{settlement} router that forwards a provider's
+already-split calldata, and ``simulate swaps locally'' is satisfied by measuring real output
+on-chain (balance delta) plus fork simulation in testing, rather than a bespoke off-chain simulator.
 
-\section{Intended scope}
+\subsection{Intended scope, per tier}
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{Smart contract:} TODO
-  \item \textbf{Backend:} TODO
-  \item \textbf{Frontend:} TODO
+  \item \textbf{Smart contract (\texttt{AggregatorRouter}).} Take custody of the input; grant a
+        just-in-time approval to the provider's spender; execute the provider's calldata against an
+        owner-allowlisted target; measure received output by \emph{balance delta} (never trusting
+        the provider's claimed figure) and enforce a \texttt{minOut} floor and an absolute
+        \texttt{deadline}; refund any unspent input and reset the approval so no standing balances
+        or allowances persist. Reentrancy protection, allowlist access control, and a pause switch
+        were required from the outset.
+  \item \textbf{Backend (FastAPI).} Fan out to every source concurrently under a bounded
+        per-provider timeout (a slow or failing upstream must never block or fail the response);
+        normalise each response into a common quote shape; compute net output with a single uniform
+        gas price; rank the survivors; and build the executable payload
+        (\texttt{target\_contract}, \texttt{call\_data}, \texttt{value},
+        \texttt{minimum\_output}, \texttt{deadline}) the frontend hands to the contract.
+  \item \textbf{Frontend (React + Wagmi/Viem).} Token-pair and amount entry with search and
+        balances, slippage/deadline settings, wallet connection, transparent display of the winning
+        route (provider, expected output, minimum received, price impact, and the true network cost
+        that drives ranking), a route graph for route-transparent sources, and one-click execution
+        that submits \texttt{executeSwap} and tracks the transaction to confirmation.
 \end{itemize}
+
+\section{Cross-cutting invariants}
+Two invariants were mandated before any code was written and enforced throughout:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Integer amounts only.} Every token amount --- in JSON, in Pydantic models, and in
+        the frontend --- is an integer string in the token's smallest units, converted to
+        \texttt{BigInt} for on-chain calls. Floating-point token math is prohibited because the
+        precision loss is a genuine correctness bug in this domain.
+  \item \textbf{Ranking is always by net, never gross output.} A route that outputs marginally more
+        tokens but costs far more gas to execute must lose to a cheaper route that nets the user
+        more. This single rule turned out to be the source of several of the subtlest bugs the audit
+        later uncovered (Chapter~\ref{ch:problems}).
+\end{itemize}
+
+\noindent The scope later grew, with AI assistance, to multi-chain support (Ethereum, Arbitrum,
+Base, BSC) and a cross-chain bridge mode (\texttt{executeBridge}); those additions and the new
+failure modes they exposed are treated as refinements in Chapter~\ref{ch:improvements}.

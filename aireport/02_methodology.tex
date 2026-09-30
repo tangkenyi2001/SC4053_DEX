@@ -4,11 +4,80 @@
 % how AI fit into division of labor and decision-making.
 
 \section{AI coding assistants and agentic tools}
-TODO (e.g., Claude Code).
+The project was built primarily with \textbf{Claude Code}, Anthropic's agentic command-line
+coding assistant, running the Claude Opus model. Unlike an autocomplete plugin, Claude Code
+operates as an autonomous agent: it reads and edits files across the repository, runs shell
+commands (installing dependencies, executing test suites, invoking \texttt{forge}/\texttt{pytest}/
+\texttt{vitest}), inspects the results, and iterates --- all under human review at each step. This
+made it well suited to a \emph{polyglot monorepo} where a single feature (for example, adding a
+chain or a provider) cuts across Solidity, Python, and TypeScript simultaneously.
+
+The supporting toolchain the AI drove is summarised in Table~\ref{tab:toolchain}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Toolchain, by tier, driven through Claude Code.}
+  \label{tab:toolchain}
+  \begin{tabular}{@{}p{0.20\textwidth}p{0.34\textwidth}p{0.34\textwidth}@{}}
+    \toprule
+    \textbf{Tier} & \textbf{Stack} & \textbf{Tooling} \\
+    \midrule
+    Frontend & React + Vite + TypeScript + Wagmi/Viem & npm workspaces, Vitest, \texttt{tsc}, Tailwind + shadcn/ui \\
+    Backend & Python 3.11 + FastAPI & \texttt{uv} (env + deps), \texttt{pytest} (+ \texttt{pytest-asyncio}, \texttt{pytest-cov}), \texttt{httpx} \\
+    Contracts & Solidity 0.8.24 + Foundry & \texttt{forge} (unit + fork tests, coverage), OpenZeppelin Contracts, Slither \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{Custom agents, spec files, and workflows}
-TODO (e.g., \texttt{CLAUDE.md} as the standing project spec, \texttt{docs/BACKLOG.md}
-as the problems/vulnerability log).
+Rather than build a bespoke multi-agent pipeline, the team invested in \emph{specification files}
+that give the single agent durable, project-specific context. Three artefacts formed the AI's
+standing memory:
 
-\section{AI in the division of labor}
-TODO: how AI was integrated into the team's division of labor and decision-making.
+\begin{description}[leftmargin=0pt,style=nextline]
+  \item[\texttt{CLAUDE.md} --- the standing project specification.] A checked-in file that Claude
+        Code loads automatically at the start of every session. It states the one architectural
+        rule (routing off-chain, contract settles only), the net-output ranking formula, the
+        monorepo layout and per-stack commands, and the non-negotiable conventions (integer
+        amounts everywhere; adapters must not add their own timeout or swallow errors because the
+        solver owns the race; any new external-call path in the router must keep the allowlist,
+        \texttt{nonReentrant}, balance-delta \texttt{minOut} check, and approval reset). This file
+        made the architectural rule \emph{persistent} across sessions rather than something a
+        prompt had to re-establish each time.
+  \item[\texttt{docs/architecture.md} --- the living design document.] The component diagram,
+        the provider-adapter pattern, the parallel-race and net-output strategy, the request
+        lifecycle sequence, the data model, and the security surface. It served both as a design
+        blueprint the AI generated against and as documentation kept in sync with the code.
+  \item[\texttt{docs/BACKLOG.md} --- milestones plus the Problems \& Vulnerability Log.] A task
+        board (milestones M0--M7) and, crucially, the audit log in the exact five-column format
+        the assignment requires (Chapter~\ref{ch:problems}). Every bug or vulnerability found
+        during development was recorded here \emph{as it was found}, so the audit report is a
+        distillation of a continuously maintained record rather than a retrospective
+        reconstruction.
+\end{description}
+
+The assignment's audit obligation was itself encoded into \texttt{CLAUDE.md}, so the agent was
+instructed to log each discovered issue in \texttt{BACKLOG.md} as part of fixing it --- making
+auditability a first-class step in the workflow rather than an afterthought.
+
+\section{AI in the division of labor and decision-making}
+The working loop was \textbf{human-directed, AI-executed, human-reviewed}. A typical cycle:
+
+\begin{enumerate}[leftmargin=1.4em]
+  \item A team member framed a milestone or fix as a task and pointed the agent at the relevant
+        spec (\texttt{CLAUDE.md}) and files.
+  \item Claude Code implemented across all affected tiers, wrote or updated tests, and ran the
+        suites, iterating until they passed.
+  \item The team reviewed the diff, interrogated the reasoning (especially on the contract and on
+        the value/gas math), and either accepted, corrected, or re-prompted.
+  \item Confirmed issues and their fixes were logged to \texttt{BACKLOG.md} with evidence.
+\end{enumerate}
+
+Architectural decisions --- the off-chain/on-chain split, the choice of providers, dropping 1inch
+from the roster, adopting router-mode settlement for bridges --- were made by the team; the AI
+supplied implementations, surfaced trade-offs, and occasionally proposed options, but did not
+have the final say. Testing was treated as the primary trust boundary: because the AI both writes
+and can rationalise its own code, a change was not considered done until an independently readable
+test pinned the intended behaviour. This division deliberately kept humans on the two activities
+where the audit later showed AI to be weakest: judging cross-transaction state and value flows,
+and questioning assumptions the AI had silently baked in.

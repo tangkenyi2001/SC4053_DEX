@@ -2,5 +2,57 @@
 \label{ch:improvements}
 % Functional additions, architectural modifications, optimizations beyond base AI.
 
-TODO --- functional additions, architectural modifications, and code optimizations made
-beyond the base AI output.
+Beyond fixing the defects in Chapter~\ref{ch:problems}, the team made a set of functional and
+architectural improvements that extended the base AI output. These fall into three groups:
+hardening the settlement contract, broadening the routing engine, and raising the quality bar of
+the toolchain itself.
+
+\section{Contract hardening beyond the base design}
+The initial contract satisfied the happy path; audit-driven review turned it into a defensively
+engineered settlement layer. Beyond the four major fixes, this included: replacing
+\texttt{require(string)} reverts with typed custom errors (\texttt{FeeTooHigh},
+\texttt{NativeTransferFailed}, \texttt{InvalidTarget}, \ldots) for gas and tooling clarity;
+adopting \texttt{Ownable2Step} so an admin handover cannot brick governance in one irreversible
+step; adding a \texttt{Pausable} kill-switch; and making the balance-delta accounting robust to
+fee-on-transfer and rebasing \emph{input} tokens (the true unspent amount is refunded). The result
+is a contract with essentially no standing state, which is what keeps it auditable.
+
+\section{Multi-chain routing}
+The single largest functional extension was promoting the aggregator from Ethereum-only to four
+chains --- \textbf{Ethereum, Arbitrum, Base, and BSC}. This was more than a configuration change:
+\texttt{chain\_id} became a per-request field threaded through every adapter; RPC selection became
+per-chain so an L2 never inherits a mainnet key; the on-chain price quoter was extended to Uniswap
+V3 on Ethereum/Arbitrum/Base and \textbf{PancakeSwap V3} on BSC with a per-chain wrapped-native map
+(WETH/WBNB); and the frontend gained a chain selector, per-chain token lists (curated $+$ LI.FI $+$
+paste-any-address), and a per-chain router map. As documented in Chapter~\ref{ch:problems}, this
+extension is also what \emph{exposed} the family of single-chain assumptions the AI had baked in
+--- so multi-chain work and audit findings were tightly coupled.
+
+\section{A broader, honestly ranked provider set}
+The roster evolved from the original sketch (which included 1inch) to five same-chain sources:
+\texttt{fynd} (our internal Tycho router, presented as \emph{AlphaForce} in the UI), OKX, 0x,
+Binance, and LI.FI, with 1inch dropped by team decision. The decisive refinement was
+\textbf{uniform gas normalisation}: providers that do not self-price gas (0x, Binance) are now
+gas-normalised via a single on-chain price quote, so all sources are ranked on true net output
+rather than a mix of net and gross. Quote \emph{transparency} was also added --- the UI shows every
+candidate that answered and surfaces the actual network cost that drives ranking (Log~\#12), plus a
+route graph for the route-transparent \texttt{fynd} provider.
+
+\section{Cross-chain bridging}
+A distinct \texttt{POST /bridge} path was added on top of the swap engine, with its own models,
+a bounded parallel bridge race (ranked by the provider-guaranteed \texttt{toAmountMin}, since
+source gas and destination output live on different chains), and a LI.FI cross-chain adapter.
+Bridges can settle through the router via a new \texttt{executeBridge} entry point (an on-chain
+target allowlist plus an optional \emph{input-side} fee, capped on-chain so the approval can never
+mismatch the calldata) or fall back to direct-wallet execution per chain. This was a deliberate
+architectural decision, recorded in the backlog: the router cannot enforce a destination-chain
+\texttt{minOut}, so that guarantee remains structurally unenforceable cross-chain and stays in the
+bridge's own calldata --- router mode adds source-side custody, the allowlist, and the fee, and is
+opt-in per chain.
+
+\section{Toolchain and quality improvements}
+Finally, the team raised the engineering baseline the AI works within: line-coverage tooling on all
+three stacks (Logs \#16, \#17), a consolidated \texttt{npm run coverage} report, deploy tooling with
+a per-chain allowlist registry (\texttt{ApprovedTargets.sol}) applied automatically by
+\texttt{block.chainid}, and fork tests that prove real settlement. These make future AI-assisted
+changes safer to accept, because a regression now has to get past a measured, meaningful suite.

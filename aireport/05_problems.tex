@@ -3,29 +3,145 @@
 % Comprehensive inventory. Source = docs/BACKLOG.md Problems & Vulnerability Log.
 % For every MAJOR issue, use the four-part breakdown (proj_req.md §2.2).
 
-This inventory is drawn from the Problems \& Vulnerability Log in
-\texttt{docs/BACKLOG.md}.
+This chapter inventories every defect found while auditing the AI-generated code. It is drawn
+directly from the Problems \& Vulnerability Log maintained in \texttt{docs/BACKLOG.md}, which was
+updated as each issue was discovered. Seventeen issues are recorded, spanning the contract, the
+backend engine, and the frontend. Table~\ref{tab:problems} summarises all of them; the four most
+significant then receive the full four-part breakdown required by the assignment
+(\texttt{proj\_req.md} \S2.2). Every fix is pinned by a named regression test, listed in the
+final column and re-examined in Chapter~\ref{ch:validation}.
 
-\begin{longtable}{@{}p{0.18\textwidth}p{0.20\textwidth}p{0.20\textwidth}p{0.28\textwidth}@{}}
+% Make underscores in long \texttt{} identifiers breakable so the narrow table columns
+% don't overflow into the margin; scoped to this table only.
+\begingroup
+\renewcommand{\_}{\discretionary{}{}{}\char`\_\discretionary{}{}{}}
+\footnotesize
+\begin{longtable}{@{}p{0.03\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}@{}}
   \caption{Summary of problems and vulnerabilities discovered.}
   \label{tab:problems}\\
   \toprule
-  \textbf{Issue} & \textbf{Why AI erred} & \textbf{Why problematic} & \textbf{Fix \& evidence} \\
+  \textbf{\#} & \textbf{Issue} & \textbf{Why AI erred} & \textbf{Why problematic} & \textbf{Fix \& evidence} \\
   \midrule
   \endfirsthead
+  \multicolumn{5}{c}{\tablename\ \thetable\ -- continued}\\
   \toprule
-  \textbf{Issue} & \textbf{Why AI erred} & \textbf{Why problematic} & \textbf{Fix \& evidence} \\
+  \textbf{\#} & \textbf{Issue} & \textbf{Why AI erred} & \textbf{Why problematic} & \textbf{Fix \& evidence} \\
   \midrule
   \endhead
-  TODO & TODO & TODO & TODO \\
+  \midrule \multicolumn{5}{r}{\emph{continued on next page}}\\
+  \endfoot
   \bottomrule
-\end{longtable}
+  \endlastfoot
 
-\section{Major issue: TODO}
-Following the required four-part breakdown (proj\_req.md §2.2):
+  1 & \textbf{[HIGH]} Native ETH never refunded in \texttt{executeSwap} & Refund logic written for the ERC-20 path only; no reasoning about native leftovers or a target returning ETH & Silent user fund loss on every native swap not forwarding 100\% of \texttt{msg.value}; funds stuck, owner-only recovery & Snapshot native balance excl.\ \texttt{msg.value}; refund delta to caller. \texttt{test\_NativeIn\_\allowbreak Refunds\allowbreak Unforwarded\allowbreak And\allowbreak Provider\allowbreak Refund} \\[2pt]
+  2 & \textbf{[MED]} Returndata bomb on the provider call & Idiomatic high-level \texttt{call} + bubble-everything; returndata size treated as trusted & A hostile/buggy allowlisted target returns $\sim$100\,KB to grief the caller's gas & Assembly call ignoring returndata on success; copy $\le$256 B on failure. \texttt{test\_ReturnBomb\_IsBounded} \\[2pt]
+  3 & \textbf{[LOW]} Approval-drain rested solely on the allowlist & Documented the vector but relied on one admin control, no in-function backstop & One bad \texttt{setTargetApproval} of a token re-opens the drain of standing approvals & Reject \texttt{target}/\texttt{allowanceTarget} $=$ \texttt{tokenIn}. \texttt{test\_RevertWhen\_TargetEqualsTokenIn} \\[2pt]
+  4 & \textbf{[LOW]} \texttt{tokenIn == tokenOut} corrupts balance-delta accounting & Delta design implicitly assumed distinct in/out tokens & A degenerate route can pass \texttt{minOut} off its own input or strand funds & Explicit \texttt{IdenticalTokens} guard. \texttt{test\_RevertWhen\_IdenticalTokens} \\[2pt]
+  5 & \textbf{[LOW]} Zero-amount swaps accepted & No input-validation guard on \texttt{amountIn} & Junk \texttt{SwapExecuted} events pollute the audit trail; wasted gas & \texttt{ZeroAmount} guard. \texttt{test\_RevertWhen\_ZeroAmount} \\[2pt]
+  6 & \textbf{[LOW]} Single-step ownership (\texttt{Ownable}) & Plain \texttt{Ownable} used as the default base & A fat-fingered transfer permanently bricks allowlist/pause/rescue & \texttt{Ownable2Step} handshake; typed errors. \texttt{test\_Ownable2Step\_Handover} \\[2pt]
+  7 & \textbf{[HIGH]} \texttt{chain\_id} global; L2 swaps priced with mainnet gas & Spec assumed one chain; chain dimension hardcoded, quoter seeded mainnet-only & Off-mainnet net-output ranking violated; a costlier route can win on gross & Per-request \texttt{chain\_id} threaded to all adapters; per-chain RPC + quoter. \texttt{test\_rpc\_urls\_for\_other\_chain\_never\_leaks\_mainnet\_rpc} \\[2pt]
+  8 & \textbf{[HIGH]} Gas-price cache not keyed by chain & Cache written for a single-chain backend; TTL slot keyed nothing & L2s served the first chain's gas price ($\sim$50--150$\times$ too high); silent mis-ranking & Key cache by RPC endpoint. \texttt{test\_gas\_price\_cache\_is\_keyed\_by\_endpoint} \\[2pt]
+  9 & \textbf{[MED]} Gas normalisation assumed native $=$ ETH & Mainnet-centric ``wrapped native $=$ WETH'' baked into the oracle & On BSC gas is BNB $\to$ unpriceable $\to$ 0 $\to$ gross ranking & Per-chain wrapped-native map + PancakeSwap V3 quoter. \texttt{test\_token\_out\_per\_wei\_bsc\_targets\_pancake\_quoter} \\[2pt]
+  10 & \textbf{[MED]} OKX approve-spender cached in one un-keyed slot & ``Stable per chain'' read as ``stable, period'' & Returns chain A's spender on later chains $\to$ failed/unsafe approvals & Cache keyed by \texttt{chain\_id}. \texttt{test\_okx\_uses\_request\_chain\_and\_caches\_spender\_per\_chain} \\[2pt]
+  11 & \textbf{[MED]} Single global router address in all adapters & One env var for ``the router'' under a single-chain assumption & Calldata bound to the wrong custody contract on other chains & \texttt{router\_address\_for(chain\_id)} resolves per chain. \texttt{test\_router\_address\_only\_resolves\_for\_the\_configured\_chain} \\[2pt]
+  12 & \textbf{[LOW]} Quote card showed raw gas \emph{units} as ``gas''; never showed gas \emph{cost} & Mapped the visible \texttt{gas\_estimate} field to a ``gas'' stat without reasoning units $\neq$ cost & Misleads on true cost; hides the exact quantity that defines ranking & Show \texttt{gas\_cost\_in\_token\_out} as ``Network cost''; units in tooltip (\texttt{ProviderPanel}) \\[2pt]
+  13 & \textbf{[LOW]} \texttt{executeSwap} could send to an \texttt{undefined} router & Env var read at load with no validation & Silent misfire / wasted gas / confusing failure & \texttt{isAddress} guard; \texttt{isRouterConfigured}; disabled button. (\texttt{useExecuteSwap}) \\[2pt]
+  14 & \textbf{[LOW]} ``Racing providers\ldots'' flicker over a live quote every 10\,s & Loading gated on \texttt{isFetching} (also true on background refetch) & Looks broken; periodically hides the live quote & Gate first-load on \texttt{isLoading}; subtle refetch indicator (\texttt{App.tsx}) \\[2pt]
+  15 & \textbf{[LOW]} Candidate list used \texttt{key=\{provider\}} & Assumed provider names unique within a response & Duplicate React keys $\to$ reconciliation/mis-render bugs & Composite \texttt{key=\{provider-index\}} (\texttt{ProviderPanel}) \\[2pt]
+  16 & \textbf{[LOW]} Broken pytest collection from orphaned duplicate files & macOS filename-conflict copy shadowed the real module; feature left un-wired & Whole backend suite red at collection $\to$ no coverage/regression signal & Delete dead files; add \texttt{pytest-cov}. \texttt{uv run pytest --cov=app} collects 99 tests \\[2pt]
+  17 & \textbf{[LOW]} No coverage tooling on any stack & Coverage never set up; ``tests exist'' treated as ``tested'' & Untested revert paths/branches hide real bugs & \texttt{pytest-cov} + \texttt{forge coverage} + \texttt{@vitest/coverage-v8}; gaps filled \\
+\end{longtable}
+\endgroup
+
+The pattern is worth naming up front: the contract bugs (1--6) cluster around
+\emph{cross-transaction value flows and state}, and the backend bugs (7--11) almost all share a
+single root cause --- \emph{an assumption that held on the one chain the code was first written
+for}. Both are discussed in Chapter~\ref{ch:lessons}.
+
+\section{Major issue 1: native ETH silently lost in \texttt{executeSwap} (Log \#1)}
 \begin{description}[leftmargin=0pt,style=nextline]
-  \item[Why AI made the mistake] TODO
-  \item[Why it is problematic] TODO
-  \item[How it was fixed] TODO
-  \item[Evidence the fix works] TODO (passing test log, Slither output, or tx hash)
+  \item[Why AI made the mistake] The dust-refund logic was written entirely inside the ERC-20
+        branch (\texttt{if (p.tokenIn != NATIVE)}). The AI faithfully mirrored the ERC-20 refund
+        but never reasoned about the native case: that a native-in swap may not forward the full
+        \texttt{msg.value}, or that an allowlisted target can send ETH \emph{back} to the router
+        mid-swap. It optimised for the path it had already written rather than enumerating where
+        value can accumulate.
+  \item[Why it is problematic] This is direct, silent user fund loss on \emph{every} native swap
+        that does not forward 100\% of \texttt{msg.value} or whose target returns change. The
+        leftover ETH accrued to the router and was recoverable only by the owner via
+        \texttt{rescue} --- from the user's perspective, funds simply vanished with no error.
+  \item[How it was fixed] Before taking custody, the contract snapshots
+        \texttt{nativeBefore = address(this).balance - msg.value} (pre-existing stray ETH only).
+        After the provider call, when \texttt{tokenOut != NATIVE}, it refunds
+        \texttt{balance - nativeBefore} to the caller, covering both unforwarded value and any
+        provider ETH refund. The refund is skipped when the output \emph{is} native, since that
+        balance is the measured swap output.
+  \item[Evidence the fix works] \texttt{test\_NativeIn\_RefundsUnforwardedAndProviderRefund}
+        asserts the user net-spends only the ETH the provider actually consumed and the router's
+        balance ends at zero.
+\end{description}
+
+\section{Major issue 2: returndata-bomb gas griefing (Log \#2)}
+\begin{description}[leftmargin=0pt,style=nextline]
+  \item[Why AI made the mistake] The AI used the idiomatic high-level pattern
+        \texttt{(ok, ret) = target.call(...)} followed by \texttt{revert SwapCallFailed(ret)}. This
+        allocates the \emph{entire} returndata on every call and bubbles it unbounded. The size of
+        that returndata is controlled by the callee, but the AI treated it as trusted internal
+        data rather than attacker-influenced input.
+  \item[Why it is problematic] An allowlisted-but-buggy or hostile target can return a very large
+        payload ($\sim$100\,KB) purely to force unbounded memory expansion in the caller,
+        inflating gas and potentially failing the user's transaction --- a griefing vector that
+        the allowlist alone does not close, since an allowlisted contract can still misbehave.
+  \item[How it was fixed] The call was rewritten as a \texttt{memory-safe} assembly block that
+        ignores returndata entirely on success and, on failure, copies at most
+        \texttt{MAX\_RETURNDATA = 256} bytes before reverting \texttt{SwapCallFailed} --- enough to
+        keep the revert reason debuggable while bounding the copy against a bomb.
+  \item[Evidence the fix works] \texttt{test\_ReturnBomb\_IsBounded} feeds a 100\,KB revert
+        payload through the router and asserts the router's own revert data is under 1\,KB and
+        still decodes to \texttt{SwapCallFailed}.
+\end{description}
+
+\section{Major issue 3: approval-drain vector with a single point of failure (Log \#3)}
+\begin{description}[leftmargin=0pt,style=nextline]
+  \item[Why AI made the mistake] The AI correctly identified the headline vector --- a crafted
+        call with \texttt{target == someToken} and \texttt{transferFrom} calldata could drain
+        other users' standing approvals to the router --- and defended it with the owner allowlist.
+        But it stopped at a single administrative control and added no in-function backstop,
+        implicitly trusting that the allowlist would never contain a token address.
+  \item[Why it is problematic] The allowlist becomes a single point of failure for the contract's
+        most catastrophic vector. One mistaken \texttt{setTargetApproval} of a token address (an
+        owner slip, or a provider whose settlement address is later reused) silently re-opens the
+        drain of every standing user approval to the router.
+  \item[How it was fixed] Defense-in-depth: \texttt{executeSwap} now rejects any swap where
+        \texttt{target} or \texttt{allowanceTarget} equals \texttt{tokenIn}
+        (\texttt{InvalidTarget}), so even a mis-allowlisted token can never be used as the
+        settlement call or spender. The same guard was added to \texttt{executeBridge}.
+  \item[Evidence the fix works] \texttt{test\_RevertWhen\_TargetEqualsTokenIn} and
+        \texttt{test\_RevertWhen\_\allowbreak Allowance\allowbreak Target\allowbreak Equals\allowbreak TokenIn} both pass.
+\end{description}
+
+\section{Major issue 4: single-chain assumptions corrupt net-output ranking (Logs \#7, \#8)}
+\begin{description}[leftmargin=0pt,style=nextline]
+  \item[Why AI made the mistake] The backend was first written for Ethereum only, so the chain was
+        not a variable: \texttt{chain\_id} lived in \texttt{config.py}, the price quoter map held
+        only mainnet, and the gas-price cache keyed nothing because there was only ever one chain.
+        When multi-chain support was added, the AI threaded the new parameter through the obvious
+        call sites but did not revisit the \emph{caches and lookup tables} that silently encoded
+        the old single-chain assumption.
+  \item[Why it is problematic] These are silent correctness bugs that violate the project's core
+        ranking rule off mainnet. With an un-keyed gas-price cache, an L2 swap could be priced with
+        Ethereum's gas ($\sim$50--150$\times$ too high), and with a mainnet-only quoter a provider
+        that does not self-price gas (e.g.\ 0x) would rank on \emph{gross} output on L2 --- a more
+        expensive route can win, and there is no error to signal it.
+  \item[How it was fixed] \texttt{chain\_id} became a per-request field threaded through all five
+        adapters; RPC selection became per-chain (\texttt{rpc\_urls\_for}) so an L2 never inherits
+        a mainnet key; the quoter and wrapped-native maps were extended to Ethereum/Arbitrum/Base
+        (Uniswap V3) and BSC (PancakeSwap V3); and both the gas-price and OKX-spender caches were
+        keyed by chain/endpoint.
+  \item[Evidence the fix works] The gas-price bug was first \emph{found} by a live multi-chain
+        smoke test (identical 3.3633\,gwei across three chains) and is now pinned by
+        \texttt{test\_gas\_price\_cache\_is\_keyed\_by\_endpoint}; supporting regressions include
+        \texttt{test\_rpc\_urls\_for\_other\_chain\_never\_leaks\_mainnet\_rpc} and the per-adapter
+        \texttt{*\_uses\_request\_chain\_id} tests. Re-running the smoke test shows the expected
+        per-chain prices (ETH 1.0 / Arb 0.02 / Base 0.006 / BSC 1.0 gwei).
 \end{description}
