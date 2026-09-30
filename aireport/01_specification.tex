@@ -27,7 +27,7 @@ always by net output, never gross. We also added support for multiple chains (Et
 BSC) and a bridge mode (Chapter~\ref{ch:improvements}).
 
 \section{Smart-contract logic}
-The contract, \texttt{AggregatorRouter}, does no routing; it only settles the route the backend
+The contract, \texttt{AggregatorRouter} settles the route the backend
 picked. It takes the input token, forwards the provider's pre-built calldata to an allowlisted
 target contract, checks the output against \texttt{minOut} by measuring the balance delta, resets
 the approval, refunds any leftover input, and pays the user. It also enforces a \texttt{deadline},
