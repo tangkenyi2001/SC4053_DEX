@@ -42,6 +42,22 @@ _NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
 _FYND_NATIVE_ADDRESS = _NULL_ADDRESS
 
 
+def _to_fynd_token(address: str) -> str:
+    """EIP-7528 native sentinel -> fynd's address(0) form. Other addresses pass through."""
+    return _FYND_NATIVE_ADDRESS if address.lower() == NATIVE_ADDRESS.lower() else address
+
+
+def _from_fynd_token(address: str) -> str:
+    """Invert :func:`_to_fynd_token` on the way back out.
+
+    The adapter boundary owes the rest of the stack a NormalizedQuote in *our* conventions, so
+    fynd's address(0) must not leak into route hops: the frontend keys its route graph off the
+    request's token addresses (EIP-7528 for native), so a hop labelled address(0) never matches the
+    walk's starting token and the whole route renders as two disconnected nodes.
+    """
+    return NATIVE_ADDRESS if address.lower() == _FYND_NATIVE_ADDRESS.lower() else address
+
+
 def _project_route(order: dict[str, Any]) -> RouteInfo | None:
     """Project fynd's ``route.swaps`` into the shared RouteInfo shape for the frontend.
 
@@ -71,8 +87,8 @@ def _project_route(order: dict[str, Any]) -> RouteInfo | None:
             split = 1.0
         hops.append(
             RouteHop(
-                token_in=token_in,
-                token_out=token_out,
+                token_in=_from_fynd_token(token_in),
+                token_out=_from_fynd_token(token_out),
                 protocol=protocol,
                 pool=s.get("component_id"),
                 split=split,
@@ -102,8 +118,8 @@ class FyndProvider(Provider):
         sender = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         slippage = f"{req.slippage_bps / 10_000}"
 
-        token_in = _FYND_NATIVE_ADDRESS if req.token_in.lower() == NATIVE_ADDRESS.lower() else req.token_in
-        token_out = _FYND_NATIVE_ADDRESS if req.token_out.lower() == NATIVE_ADDRESS.lower() else req.token_out
+        token_in = _to_fynd_token(req.token_in)
+        token_out = _to_fynd_token(req.token_out)
 
         resp = await self.client.post(
             self._quote_url(req.chain_id),
