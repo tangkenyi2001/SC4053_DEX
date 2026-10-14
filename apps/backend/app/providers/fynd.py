@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.config import FYND_CHAIN_NAMES
+from app.config import FYND_CHAIN_NAMES, NATIVE_ADDRESS
 from app.models import NormalizedQuote, QuoteRequest, RouteHop, RouteInfo
 
 from .base import Provider
@@ -31,6 +31,15 @@ from .base import Provider
 # Placeholder used only for quote comparison when no taker/router address is available. Calldata
 # encoded against this address must not be executed.
 _NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
+
+# Fynd's hosted /quote API does NOT accept the EIP-7528 sentinel (0xEeee...EEeE) our other adapters
+# use for native ETH/BNB — sending it returns status "no_route_found"/"timeout" (verified against the
+# live API). It wants plain address(0) instead, which triggers a "native_wrapper" route hop and
+# returns an executable transaction with `value` set to the full native amount — settleable through
+# AggregatorRouter (which forwards native input as raw msg.value). Confirmed live: quoting WETH as
+# token_in (the previous workaround) returns `value: "0"` expecting an ERC20 transferFrom, which
+# can never settle a native-input swap through the router.
+_FYND_NATIVE_ADDRESS = _NULL_ADDRESS
 
 
 def _project_route(order: dict[str, Any]) -> RouteInfo | None:
@@ -93,14 +102,17 @@ class FyndProvider(Provider):
         sender = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         slippage = f"{req.slippage_bps / 10_000}"
 
+        token_in = _FYND_NATIVE_ADDRESS if req.token_in.lower() == NATIVE_ADDRESS.lower() else req.token_in
+        token_out = _FYND_NATIVE_ADDRESS if req.token_out.lower() == NATIVE_ADDRESS.lower() else req.token_out
+
         resp = await self.client.post(
             self._quote_url(req.chain_id),
             headers=self._headers(),
             json={
                 "orders": [
                     {
-                        "token_in": req.token_in,
-                        "token_out": req.token_out,
+                        "token_in": token_in,
+                        "token_out": token_out,
                         "amount": req.amount_in,
                         "side": "sell",
                         "sender": sender,

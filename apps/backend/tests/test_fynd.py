@@ -5,13 +5,14 @@ from __future__ import annotations
 import httpx
 import respx
 
-from app.config import Settings
+from app.config import NATIVE_ADDRESS, Settings
 from app.models import QuoteRequest
 from app.providers.fynd import FyndProvider
 
 WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
 USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 ROUTER = "0x1644d2477f809cc2c71bccfd6dc9497e3f83210d"
+NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
 
 QUOTE_URL = "https://fynd-api.propellerheads.xyz/v1/ethereum/quote"
 
@@ -175,3 +176,31 @@ async def test_fynd_raises_on_no_route():
                 assert False, "expected ValueError"
             except ValueError:
                 pass
+
+
+async def test_fynd_translates_native_sentinel_to_null_address():
+    # Fynd's hosted API rejects the EIP-7528 sentinel (no_route_found/timeout) but accepts
+    # address(0) for native ETH, returning tx.value = amount_in (settleable via AggregatorRouter,
+    # which forwards native input as raw msg.value) — verified against the live API.
+    req = QuoteRequest(
+        token_in=NATIVE_ADDRESS, token_out=USDC, amount_in="1000000000000000000", slippage_bps=50,
+    )
+    native_resp = {
+        "orders": [
+            {
+                **SAMPLE_RESPONSE["orders"][0],
+                "transaction": {"to": ROUTER, "value": "1000000000000000000", "data": "0xdead"},
+            }
+        ]
+    }
+    async with respx.mock:
+        route = respx.post(QUOTE_URL).mock(return_value=httpx.Response(200, json=native_resp))
+        async with httpx.AsyncClient() as client:
+            q = await FyndProvider(_settings(), client).get_quote(req)
+
+    import json
+
+    body = json.loads(route.calls.last.request.content)
+    assert body["orders"][0]["token_in"] == NULL_ADDRESS  # not the EIP-7528 sentinel, not WETH
+    assert body["orders"][0]["token_out"] == USDC
+    assert q.value == "1000000000000000000"  # forwards as raw msg.value, not a transferFrom pull
