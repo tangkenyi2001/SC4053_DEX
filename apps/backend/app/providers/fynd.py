@@ -32,6 +32,24 @@ from .base import Provider
 # encoded against this address must not be executed.
 _NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
 
+# Native-coin sentinels. The rest of the stack (frontend, AggregatorRouter.NATIVE, OKX/0x/LI.FI)
+# denotes the native coin with the EIP-7528 address; fynd/Tycho use the ZERO address instead and
+# return `no_route_found` for the EIP-7528 one. Translate on the way out, invert on the way back so
+# the frontend only ever sees the EIP-7528 sentinel. Tycho treats ETH and WETH as distinct tokens
+# and bridges them with an explicit `native_wrapper` hop, so a native quote costs ~75k more gas.
+_EIP7528_NATIVE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+_FYND_NATIVE = "0x0000000000000000000000000000000000000000"
+
+
+def _to_fynd_token(address: str) -> str:
+    """EIP-7528 native sentinel -> fynd's zero-address form. Other addresses pass through."""
+    return _FYND_NATIVE if address.lower() == _EIP7528_NATIVE else address
+
+
+def _from_fynd_token(address: str) -> str:
+    """Invert :func:`_to_fynd_token` so route hops surface the sentinel the frontend knows."""
+    return _EIP7528_NATIVE if address.lower() == _FYND_NATIVE else address
+
 
 def _project_route(order: dict[str, Any]) -> RouteInfo | None:
     """Project fynd's ``route.swaps`` into the shared RouteInfo shape for the frontend.
@@ -62,8 +80,8 @@ def _project_route(order: dict[str, Any]) -> RouteInfo | None:
             split = 1.0
         hops.append(
             RouteHop(
-                token_in=token_in,
-                token_out=token_out,
+                token_in=_from_fynd_token(token_in),
+                token_out=_from_fynd_token(token_out),
                 protocol=protocol,
                 pool=s.get("component_id"),
                 split=split,
@@ -99,8 +117,8 @@ class FyndProvider(Provider):
             json={
                 "orders": [
                     {
-                        "token_in": req.token_in,
-                        "token_out": req.token_out,
+                        "token_in": _to_fynd_token(req.token_in),
+                        "token_out": _to_fynd_token(req.token_out),
                         "amount": req.amount_in,
                         "side": "sell",
                         "sender": sender,

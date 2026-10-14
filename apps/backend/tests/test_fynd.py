@@ -175,3 +175,58 @@ async def test_fynd_raises_on_no_route():
                 assert False, "expected ValueError"
             except ValueError:
                 pass
+
+
+async def test_fynd_translates_native_sentinel_both_ways():
+    """Regression: fynd/Tycho denote the native coin with the ZERO address, not EIP-7528.
+
+    Sending the EIP-7528 sentinel the rest of the stack uses made fynd answer `no_route_found`, so
+    our own route source silently dropped out of the race for every native swap. The request must
+    carry the zero address; route hops must come back as the sentinel the frontend knows.
+    """
+    native = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+    zero = "0x0000000000000000000000000000000000000000"
+    resp = {
+        "orders": [
+            {
+                **SAMPLE_RESPONSE["orders"][0],
+                "route": {
+                    "swaps": [
+                        {
+                            "component_id": "0xwrap",
+                            "protocol": "native_wrapper",
+                            "token_in": zero,
+                            "token_out": WETH,
+                            "split": 1.0,
+                        },
+                        {
+                            "component_id": "0xpool",
+                            "protocol": "uniswap_v3",
+                            "token_in": WETH,
+                            "token_out": USDC,
+                            "split": 1.0,
+                        },
+                    ]
+                },
+            }
+        ]
+    }
+    req = QuoteRequest(
+        token_in=native, token_out=USDC, amount_in="1000000000000000000",
+        slippage_bps=50, taker="0x1111111111111111111111111111111111111111",
+    )
+    async with respx.mock:
+        route = respx.post(QUOTE_URL).mock(return_value=httpx.Response(200, json=resp))
+        async with httpx.AsyncClient() as client:
+            q = await FyndProvider(_settings(), client).get_quote(req)
+
+    import json
+
+    body = json.loads(route.calls.last.request.content)
+    assert body["orders"][0]["token_in"] == zero  # translated on the way out
+    assert body["orders"][0]["token_out"] == USDC  # ERC-20 passes through untouched
+
+    assert q.route is not None
+    # Inverted on the way back: the frontend only ever sees the EIP-7528 sentinel.
+    assert q.route.hops[0].token_in.lower() == native.lower()
+    assert q.route.hops[0].protocol == "native_wrapper"
