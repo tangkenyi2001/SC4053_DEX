@@ -9,7 +9,7 @@
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage{array}
-\usepackage{stfloats}
+\usepackage{float}
 % Ragged-right paragraph columns so narrow table cells don't stretch inter-word spacing.
 \newcolumntype{R}[1]{>{\raggedright\arraybackslash}p{#1}}
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
@@ -25,7 +25,7 @@
 
 \begin{document}
 
-\title{Inherent Security Limitations of Meta-DEX Aggregation: An Architectural Analysis of AlphaForce Aggregator}
+\title{Security Analysis of AlphaForce Aggregator}
 
 \author{\IEEEauthorblockN{Jonathan Chow Yan Wai}
 \IEEEauthorblockA{U2220548K\\
@@ -204,19 +204,20 @@ In accordance with NTU policy on generative artificial intelligence, we declare 
 
 
 \appendices
+\onecolumn
 
 \section{Architectural Limitations and Open Problems}
 
 Table~\ref{tab:limits} states the five limitations, giving for each the design necessity that creates it and the open problem to which it reduces. Table~\ref{tab:threat} sets out the same picture by trust boundary: what crosses each, what a correct implementation enforces, and the exposure that remains regardless. Together they make the paper's claim explicit: these are not items a correct implementation removes.
 
-\begin{table}[!ht]
+\begin{table}[H]
 \caption{The five limitations, the design necessity behind each, and the open problem it reduces to.}
 \label{tab:limits}
 \centering
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{1.2}
-\begin{tabular}{|R{2.0cm}|R{2.4cm}|R{2.4cm}|}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|R{3.2cm}|R{4.0cm}|R{4.0cm}|}
 \hline
 \textbf{Limitation} & \textbf{Design necessity} & \textbf{Open problem} \\
 \hline
@@ -233,14 +234,14 @@ Cross-chain non-atomicity (\S\ref{sec:obs-crosschain}) & Source chain cannot obs
 \end{tabular}
 \end{table}
 
-\begin{table*}[!b]
+\begin{table}[H]
 \caption{Trust boundaries in AlphaForce Aggregator and the exposure that remains under a correct implementation.}
 \label{tab:threat}
 \centering
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{1.2}
-\begin{tabular}{|R{1.8cm}|R{3.0cm}|R{4.6cm}|R{6.2cm}|}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|R{2.0cm}|R{3.2cm}|R{4.8cm}|R{6.4cm}|}
 \hline
 \textbf{Boundary} & \textbf{What crosses it} & \textbf{What a correct contract enforces} & \textbf{Inherent residual exposure} \\
 \hline
@@ -253,6 +254,6 @@ Routing engine & Five third-party responses: amounts, gas estimates, destination
 Transaction lifecycle & Trade intent, to five APIs and then to the public mempool & User-chosen slippage as an on-chain floor; absolute deadline & Ordering is adversarial and intent disclosure cannot be removed while routing is delegated; the deadline is a safety--liveness trade-off with no optimal setting (\S\ref{sec:obs-mev}). Cross-chain settlement is non-atomic (\S\ref{sec:obs-crosschain}) \\
 \hline
 \end{tabular}
-\end{table*}
+\end{table}
 
 \end{document}
