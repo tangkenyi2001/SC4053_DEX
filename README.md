@@ -1,9 +1,17 @@
-# SC4053 Meta-DEX Aggregator
+# AlphaForce Aggregator — Meta-DEX Aggregator
 
-A **Meta-DEX Aggregator** dApp for SC4053 Blockchain Technology (AY2026-2027 S1).
+**Group: AlphaForce** · SC4053 Blockchain Technology, AY2026–2027 Semester 1
+Nanyang Technological University, College of Computing and Data Science
 
-An off-chain backend races an internal Tycho-based router (`fynd`) against external aggregator
-APIs (OKX / 0x / Binance / LI.FI) **in parallel**, ranks the quotes by **net output**
+| Team member | Matriculation |
+| --- | --- |
+| Jonathan Chow Yan Wai | U2220548K |
+| Tang Ken Yi | U2222309K |
+| Lionel Owen Wijaya | U2320502B |
+
+A **Meta-DEX Aggregator** dApp. An off-chain backend races an internal Tycho-based router
+(`fynd`, branded *AlphaForce* in the UI) against external aggregator APIs (OKX / 0x / Binance /
+LI.FI) **in parallel**, ranks the quotes by **net output**
 (`amount_out − gas cost, denominated in the output token`), and returns the winning route. The
 frontend then executes the swap through **our own on-chain router** (`AggregatorRouter`), which
 forwards the winning provider's calldata under slippage, deadline, reentrancy, and access-control
@@ -12,12 +20,16 @@ guards.
 > We do **not** build custom multi-hop / split-route logic on-chain. The backend selects the best
 > provider and returns their `targetContract` + `calldata`; our router only settles it safely.
 
+The accompanying **AI Audit Report** lives in [`aireport/`](aireport) (LaTeX source; built PDF at
+`aireport/main.pdf`). Its §5 Problems & Vulnerability Log is backed by the full working log in
+[`docs/BACKLOG.md`](docs/BACKLOG.md).
+
 ## How it works
 
 ```
 User ─▶ Frontend ─▶ Backend /quote
                         │  race all providers in parallel (bounded by timeout)
-                        ├─▶ fynd (internal, Tycho)
+                        ├─▶ fynd / AlphaForce (internal, Tycho)
                         ├─▶ OKX API
                         ├─▶ 0x API
                         ├─▶ Binance API
@@ -34,6 +46,21 @@ AggregatorRouter ─▶ winning provider's contract ─▶ DEX pools ─▶ toke
 Full design, component diagram, and a Mermaid sequence diagram are in
 [`docs/architecture.md`](docs/architecture.md).
 
+## Deployed contracts
+
+`AggregatorRouter` is live on all four supported chains. These addresses are pre-filled in
+`.env.example`, so the app is runnable as shipped.
+
+| Chain | Chain ID | `AggregatorRouter` |
+| --- | --- | --- |
+| Ethereum | 1 | `0xfb589513640bfD15E5ED5AB01c2759A53cBd1BF1` |
+| Arbitrum One | 42161 | `0xFb4Cdba96de481f816615bdB91B922E9b3b92Ac4` |
+| Base | 8453 | `0xfb589513640bfD15E5ED5AB01c2759A53cBd1BF1` |
+| BNB Smart Chain | 56 | `0xfb589513640bfD15E5ED5AB01c2759A53cBd1BF1` |
+
+Ethereum, Base and BSC share one address because all three were deployed from the same account at
+the same nonce, which yields an identical `CREATE` address.
+
 ## Monorepo layout
 
 | Path | Stack | Role |
@@ -41,6 +68,7 @@ Full design, component diagram, and a Mermaid sequence diagram are in
 | `apps/frontend` | React + Vite + TypeScript + Wagmi/Viem | UI, wallet connection, tx execution |
 | `apps/backend` | Python + FastAPI (managed by uv) | Parallel provider race + net-output solver |
 | `packages/contracts` | Solidity + Foundry | `AggregatorRouter` + unit/fork tests |
+| `scripts/` | Bash | `coverage.sh` (all three stacks), `e2e_swap.sh` (live smoke test) |
 | `docs/` | — | `architecture.md`, `BACKLOG.md`, `proj_req.md`, `fynd.md`, `tycho.md` |
 
 The JS side (`apps/frontend`) is managed by **npm workspaces**. The Python backend and the Foundry
@@ -56,17 +84,19 @@ contracts are standalone projects inside the monorepo with their own toolchains.
 ## Setup
 
 ```bash
-cp .env.example .env          # fill in RPC_URL and provider API keys
+git submodule update --init --recursive  # contract deps (skip if you cloned with --recursive)
+cp .env.example .env          # router addresses are pre-filled; add RPC_URL + provider API keys
 npm install                   # installs frontend + root dev deps
-
-# backend (uv fetches Python 3.11, creates .venv, installs deps from uv.lock)
-cd apps/backend && uv sync && cd ../..
-
-# contracts (forge-std + openzeppelin-contracts are git submodules)
-git submodule update --init --recursive
+cd apps/backend && uv sync && cd ../..   # creates .venv from uv.lock
 ```
 
-> Cloning fresh? Use `git clone --recursive`, or run the submodule command above after cloning.
+Contract dependencies are git submodules pinned to releases — `forge-std` **v1.9.4** and
+`openzeppelin-contracts` **v5.1.0**. Cloning fresh? Use `git clone --recursive`, or run the
+submodule command above; `forge build` fails without them.
+
+Provider API keys are not included. Without them the backend still starts and the UI still runs,
+but those providers return no quotes; LI.FI works keyless. See the table under
+[Environment variables](#environment-variables).
 
 ## Run
 
@@ -87,57 +117,33 @@ npm run test:contracts   # forge test  (fork tests need RPC_URL)
 npm test                 # all three
 ```
 
+Verified on a clean checkout of `main`:
+
+| Stack | Command | Result |
+| --- | --- | --- |
+| Backend | `uv run pytest` | **106 passed** |
+| Contracts | `forge test` | **58 passed**, 1 fork test skipped without `RPC_URL` |
+| Frontend | `vitest run` | **133 passed** (21 files) |
+| Frontend types | `tsc --noEmit` | clean |
+
+Fork tests skip by design when `RPC_URL` is unset. To run them:
+
+```bash
+cd packages/contracts && RPC_URL=https://ethereum-rpc.publicnode.com forge test --match-path 'test/fork/*' -vvv
+```
+
 Run a single test:
 
 ```bash
-cd apps/backend    && uv run pytest tests/test_solver.py::test_ranking_prefers_higher_net_not_gross
+cd apps/backend       && uv run pytest tests/test_solver.py::test_ranking_prefers_higher_net_not_gross
 cd packages/contracts && forge test --match-test test_HappyPath
 ```
 
-### Coverage
-
-Each stack reports line coverage (target: >90%). Run everything and generate the HTML reports with
-one command:
+Line/branch coverage across all three stacks:
 
 ```bash
-npm run coverage         # runs all three suites + writes HTML reports + coverage-summary.md
+./scripts/coverage.sh
 ```
-
-This writes one consolidated, shareable **`coverage-summary.md`** at the repo root — an overall
-table (line % + test counts for all three stacks) **plus a per-file breakdown** for each stack:
-
-| Stack | Line coverage | HTML report |
-| --- | --- | --- |
-| Backend (`app/`) | ~100% | `apps/backend/htmlcov/index.html` |
-| Frontend (`src/`) | ~99% | `apps/frontend/coverage/index.html` |
-| Contracts (`src/`) | ~100% | `packages/contracts/coverage/index.html` (needs `lcov`: `brew install lcov`) |
-
-Open a browsable per-line report, e.g. `open apps/frontend/coverage/index.html`. All coverage output
-is git-ignored.
-
-To also capture the full run as a plain-text log (ANSI colors stripped):
-
-```bash
-npm run coverage 2>&1 | sed -E 's/\x1b\[[0-9;]*m//g' | tee coverage-report.txt
-```
-
-Per stack, if you want to run them individually:
-
-```bash
-# backend — terminal report + HTML in apps/backend/htmlcov/
-cd apps/backend && uv run pytest --cov=app --cov-report=term-missing --cov-report=html
-
-# frontend — terminal report + HTML in apps/frontend/coverage/
-cd apps/frontend && npm run test:coverage
-
-# contracts — production src only (fork tests skip without RPC_URL); add `--report lcov` + genhtml for HTML
-cd packages/contracts && forge coverage \
-  --no-match-path 'test/fork/*' --no-match-coverage '(script|mocks|test)/' --report summary
-```
-
-Latest: backend **100%**, `AggregatorRouter.sol` **100%**, frontend **~99%** lines. The frontend
-denominator excludes wallet/wagmi-only glue (`WalletConnect`, `SwapButton`, `BridgeButton`,
-`TokenSelect`, `ui/`) — see `vite.config.ts`.
 
 ## API
 
@@ -154,7 +160,7 @@ the token's smallest unit** (wei-like) throughout — never floats.
   "token_out": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
   "amount_in": "1000000000000000000",
   "slippage_bps": 50,
-  "deadline_seconds": 600,
+  "deadline_seconds": 1800,
   "taker": "0xYourWalletAddress"
 }
 ```
@@ -180,7 +186,7 @@ the token's smallest unit** (wei-like) throughout — never floats.
   "target_contract": "0x...",
   "call_data": "0x...",
   "value": "0",
-  "deadline": 1730000600,
+  "deadline": 1730001800,
   "candidates": [ /* every provider that answered, best-first */ ]
 }
 ```
@@ -188,6 +194,15 @@ the token's smallest unit** (wei-like) throughout — never floats.
 The frontend passes `target_contract`, `call_data`, `value`, `minimum_output`, and `deadline`
 straight into `AggregatorRouter.executeSwap`, which enforces `minimum_output` and `deadline`
 on-chain.
+
+Native assets use the EIP-7528 sentinel `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE` for
+`token_in` / `token_out`.
+
+### `POST /bridge`
+
+Same shape for cross-chain transfers (adds `from_chain_id` / `to_chain_id`), settled through
+`AggregatorRouter.executeBridge` when a router is deployed on the source chain, otherwise direct to
+the bridge contract.
 
 ### `GET /healthz`
 
@@ -206,25 +221,34 @@ Copy `.env.example` to `.env` and fill in. Highlights:
 | `ZEROX_API_KEY` | backend | 0x Swap API v2 auth |
 | `BINANCE_API_KEY` / `BINANCE_API_SECRET` / `BINANCE_VENDOR` | backend | Binance Web3 Wallet API auth (HMAC signing) |
 | `LIFI_API_KEY` / `LIFI_INTEGRATOR` | backend | LI.FI API (works keyless; key raises rate limits) |
+| `LIFI_DENY_BRIDGES` | backend | Comma-separated bridges to exclude (empty = allow all) |
 | `PROVIDER_TIMEOUT_MS` | backend | Per-provider race timeout |
-| `AGGREGATOR_ROUTER_ADDRESS` / `VITE_AGGREGATOR_ROUTER_ADDRESS` | frontend | Deployed router address |
+| `ROUTER_<chainId>` | backend | Deployed router per chain (pre-filled) |
+| `VITE_ROUTER_<chainId>` | frontend | Deployed router per chain (pre-filled) |
 | `PRIVATE_KEY` | contracts | Deployer key for `script/Deploy.s.sol` (never commit a real key) |
 
-## Status & roadmap
+## Security posture
 
-Scaffolding is complete and the engine + contract logic are tested (backend pytest, frontend
-vitest, Foundry unit + mainnet-fork tests). Remaining work — real provider API auth, a gas oracle,
-the frontend approval flow, and deployment — is tracked in [`docs/BACKLOG.md`](docs/BACKLOG.md)
-(milestones M0–M5).
+`AggregatorRouter` executes **provider-supplied calldata**, so its guards are the core of the
+threat model:
 
-## Assignment note
+- **Target allowlist** — only owner-approved settlement contracts can be called
+  (`setTargetApproval`; never hardcoded).
+- **Balance-delta `minOut`** — output is measured as an actual balance change, so fee-on-transfer
+  and partial fills cannot under-deliver silently.
+- **`nonReentrant`** + **`whenNotPaused`** on every external-call path.
+- **`Ownable2Step`** — two-step ownership handover.
+- **Approval reset** after each settlement; `target`/`allowanceTarget` may never equal `tokenIn`.
+- **Bounded returndata copy** (256 bytes) against returndata-bomb griefing.
+- **Native refunds** — unforwarded `msg.value` and provider ETH refunds are returned to the caller.
 
-This repo is graded together with an **AI Audit Report** (`docs/proj_req.md §2`). Log every bug /
-vulnerability / fix in the **Problems & Vulnerability Log** in [`docs/BACKLOG.md`](docs/BACKLOG.md)
-as you go — it feeds directly into that report.
+Known residual limitation: `executeBridge` cannot enforce a destination-chain `minOut`, because the
+source chain cannot observe the destination settlement. This is documented in the audit report.
 
-## Team
+## Documentation
 
-<!-- Add group members here (2–3 students per team; see docs/proj_req.md §1). -->
-
-- _Name_ — _role_
+- [`aireport/`](aireport) — the AI Audit Report (LaTeX source; built PDF at `aireport/main.pdf`)
+- [`docs/architecture.md`](docs/architecture.md) — design, component and sequence diagrams
+- [`docs/BACKLOG.md`](docs/BACKLOG.md) — milestones and the full Problems & Vulnerability Log
+- [`docs/fynd.md`](docs/fynd.md), [`docs/tycho.md`](docs/tycho.md) — internal router / Tycho notes
+- [`docs/proj_req.md`](docs/proj_req.md) — assignment requirements

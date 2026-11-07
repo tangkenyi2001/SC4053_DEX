@@ -5,7 +5,6 @@ import {
   explorerTxUrl,
   isTrustedBridgeTarget,
   lifiScanUrl,
-  routerAddressFor,
   LIFI_DIAMOND,
 } from "./chains";
 
@@ -58,8 +57,13 @@ describe("routerAddressFor", () => {
     vi.resetModules();
   });
 
-  it("returns undefined when no router is configured", () => {
-    expect(routerAddressFor(1)).toBeUndefined();
+  it("returns undefined when no router is configured", async () => {
+    // Must stub + re-import: RAW_ROUTERS reads import.meta.env at module load, so without this the
+    // assertion depends on whether the developer happens to have VITE_ROUTER_1 set in their .env.
+    vi.stubEnv("VITE_ROUTER_1", "");
+    vi.resetModules();
+    const { routerAddressFor: fresh } = await import("./chains");
+    expect(fresh(1)).toBeUndefined();
   });
 
   it("returns a configured, valid router address", async () => {

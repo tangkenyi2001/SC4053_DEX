@@ -36,7 +36,6 @@ coverage-report.txt
 packages/contracts/out/
 packages/contracts/cache/
 packages/contracts/broadcast/
-packages/contracts/lib/
 
 # Editor / OS
 .DS_Store
