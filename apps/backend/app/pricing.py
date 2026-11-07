@@ -14,6 +14,8 @@ import time
 
 import httpx
 
+from app.config import WRAPPED_NATIVE as _WRAPPED_NATIVE
+
 #: Fallback if every RPC source fails, so ranking degrades gracefully instead of erroring.
 DEFAULT_GAS_PRICE_WEI = 1_000_000_000  # 1 gwei
 
@@ -82,14 +84,8 @@ _QUOTER_V2: dict[int, str] = {
     8453: "0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a",
     56: "0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997",  # PancakeSwap V3
 }
-# Wrapped native gas token per chain. Gas is paid in the native asset (ETH on 1/42161/8453, BNB on
-# 56), so we quote wrapped-native -> token_out for exactly 1e18 wei to read token_out units per wei.
-_WRAPPED_NATIVE: dict[int, str] = {
-    1: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",  # WETH
-    42161: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",  # WETH (Arbitrum)
-    8453: "0x4200000000000000000000000000000000000006",  # WETH (Base)
-    56: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",  # WBNB
-}
+# Gas is paid in the native asset (ETH on 1/42161/8453, BNB on 56), so we quote wrapped-native ->
+# token_out for exactly 1e18 wei to read token_out units per wei (see app.config.WRAPPED_NATIVE).
 # Fee tiers to probe; the most-liquid pool gives the largest output. PancakeSwap V3 (BSC) uses a
 # different tier set than Uniswap V3.
 _UNISWAP_FEE_TIERS = (500, 3000, 10000, 100)

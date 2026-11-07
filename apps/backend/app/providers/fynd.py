@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.config import FYND_CHAIN_NAMES
+from app.config import FYND_CHAIN_NAMES, NATIVE_ADDRESS
 from app.models import NormalizedQuote, QuoteRequest, RouteHop, RouteInfo
 
 from .base import Provider
@@ -31,6 +31,31 @@ from .base import Provider
 # Placeholder used only for quote comparison when no taker/router address is available. Calldata
 # encoded against this address must not be executed.
 _NULL_ADDRESS = "0x0000000000000000000000000000000000000000"
+
+# Fynd's hosted /quote API does NOT accept the EIP-7528 sentinel (0xEeee...EEeE) our other adapters
+# use for native ETH/BNB — sending it returns status "no_route_found"/"timeout" (verified against the
+# live API). It wants plain address(0) instead, which triggers a "native_wrapper" route hop and
+# returns an executable transaction with `value` set to the full native amount — settleable through
+# AggregatorRouter (which forwards native input as raw msg.value). Confirmed live: quoting WETH as
+# token_in (the previous workaround) returns `value: "0"` expecting an ERC20 transferFrom, which
+# can never settle a native-input swap through the router.
+_FYND_NATIVE_ADDRESS = _NULL_ADDRESS
+
+
+def _to_fynd_token(address: str) -> str:
+    """EIP-7528 native sentinel -> fynd's address(0) form. Other addresses pass through."""
+    return _FYND_NATIVE_ADDRESS if address.lower() == NATIVE_ADDRESS.lower() else address
+
+
+def _from_fynd_token(address: str) -> str:
+    """Invert :func:`_to_fynd_token` on the way back out.
+
+    The adapter boundary owes the rest of the stack a NormalizedQuote in *our* conventions, so
+    fynd's address(0) must not leak into route hops: the frontend keys its route graph off the
+    request's token addresses (EIP-7528 for native), so a hop labelled address(0) never matches the
+    walk's starting token and the whole route renders as two disconnected nodes.
+    """
+    return NATIVE_ADDRESS if address.lower() == _FYND_NATIVE_ADDRESS.lower() else address
 
 
 def _project_route(order: dict[str, Any]) -> RouteInfo | None:
@@ -62,8 +87,8 @@ def _project_route(order: dict[str, Any]) -> RouteInfo | None:
             split = 1.0
         hops.append(
             RouteHop(
-                token_in=token_in,
-                token_out=token_out,
+                token_in=_from_fynd_token(token_in),
+                token_out=_from_fynd_token(token_out),
                 protocol=protocol,
                 pool=s.get("component_id"),
                 split=split,
@@ -93,14 +118,17 @@ class FyndProvider(Provider):
         sender = self.settings.router_address_for(req.chain_id) or req.taker or _NULL_ADDRESS
         slippage = f"{req.slippage_bps / 10_000}"
 
+        token_in = _to_fynd_token(req.token_in)
+        token_out = _to_fynd_token(req.token_out)
+
         resp = await self.client.post(
             self._quote_url(req.chain_id),
             headers=self._headers(),
             json={
                 "orders": [
                     {
-                        "token_in": req.token_in,
-                        "token_out": req.token_out,
+                        "token_in": token_in,
+                        "token_out": token_out,
                         "amount": req.amount_in,
                         "side": "sell",
                         "sender": sender,

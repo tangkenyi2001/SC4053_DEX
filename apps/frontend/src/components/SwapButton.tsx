@@ -66,21 +66,27 @@ export function SwapButton({ chainId, request, quote, tokenIn, selectedProvider,
       toastId.current = toast.loading("Swap submitted — waiting for confirmation…", {
         action: { label: "View", onClick: () => window.open(url, "_blank") },
       });
-    } else if (receipt.isSuccess) {
+    } else if (receipt.isSuccess && receipt.data?.status === "success") {
       toast.success("Swap confirmed", {
         id: toastId.current,
         action: { label: "View", onClick: () => window.open(url, "_blank") },
       });
       setTxHash(undefined);
       queryClient.invalidateQueries(); // refresh balances/allowance so the UI reflects the swap
-    } else if (receipt.isError) {
+      // A REVERTED tx still produces a receipt, so `isSuccess` only means "receipt fetched" —
+      // the on-chain outcome lives in `receipt.data.status`. `isError` covers the receipt never
+      // arriving (RPC failure / replacement); the revert case must be checked explicitly or the
+      // user is told a failed swap succeeded.
+    } else if (receipt.isError || receipt.data?.status === "reverted") {
       toast.error("Swap failed on-chain", {
         id: toastId.current,
+        description: "The transaction reverted — your funds were not swapped.",
         action: { label: "View", onClick: () => window.open(url, "_blank") },
       });
       setTxHash(undefined);
+      queryClient.invalidateQueries(); // a revert still burned gas: refresh the native balance
     }
-  }, [txHash, chainId, receipt.isLoading, receipt.isSuccess, receipt.isError]);
+  }, [txHash, chainId, receipt.isLoading, receipt.isSuccess, receipt.isError, receipt.data?.status]);
 
   // After an approval confirms, re-read the allowance so the button flips to "Swap".
   useEffect(() => {

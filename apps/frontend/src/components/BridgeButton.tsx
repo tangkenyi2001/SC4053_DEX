@@ -75,7 +75,7 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }
       toastId.current = toast.loading("Bridge submitted — tracking cross-chain delivery…", {
         action: { label: "Track", onClick: () => window.open(scan, "_blank") },
       });
-    } else if (bridgeReceipt.isSuccess) {
+    } else if (bridgeReceipt.isSuccess && bridgeReceipt.data?.status === "success") {
       toast.success("Source tx confirmed — funds are on the way", {
         id: toastId.current,
         description: "Delivery on the destination chain takes a few minutes.",
@@ -83,14 +83,19 @@ export function BridgeButton({ fromChainId, request, quote, tokenIn, isQuoting }
       });
       setBridgeHash(undefined);
       queryClient.invalidateQueries(); // refresh source-chain balance after the bridge tx
-    } else if (bridgeReceipt.isError) {
+      // See SwapButton: a reverted tx still yields a receipt, so the status must be checked. On the
+      // bridge path a false "funds are on the way" is worse — the user waits for a delivery that
+      // was never dispatched.
+    } else if (bridgeReceipt.isError || bridgeReceipt.data?.status === "reverted") {
       toast.error("Bridge tx failed", {
         id: toastId.current,
+        description: "The source transaction reverted — nothing was bridged.",
         action: { label: "View", onClick: () => window.open(explorerTxUrl(fromChainId, bridgeHash), "_blank") },
       });
       setBridgeHash(undefined);
+      queryClient.invalidateQueries(); // a revert still burned gas: refresh the native balance
     }
-  }, [bridgeHash, fromChainId, bridgeReceipt.isLoading, bridgeReceipt.isSuccess, bridgeReceipt.isError]);
+  }, [bridgeHash, fromChainId, bridgeReceipt.isLoading, bridgeReceipt.isSuccess, bridgeReceipt.isError, bridgeReceipt.data?.status]);
 
   // After an approval confirms, re-read the allowance so the button flips to "Bridge".
   useEffect(() => {

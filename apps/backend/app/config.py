@@ -21,6 +21,19 @@ FYND_CHAIN_NAMES: dict[int, str] = {
     56: "bsc",
 }
 
+# EIP-7528 native-asset sentinel — matches the frontend's NATIVE_ADDRESS and AggregatorRouter.NATIVE.
+# A token_in/token_out with this address means native ETH/BNB, not an ERC-20 contract.
+NATIVE_ADDRESS = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+
+# Wrapped native gas token per chain (WETH on 1/42161/8453, WBNB on 56). Used for gas-price
+# normalization (pricing.py) — the on-chain quoter only understands ERC-20 pools.
+WRAPPED_NATIVE: dict[int, str] = {
+    1: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",  # WETH
+    42161: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",  # WETH (Arbitrum)
+    8453: "0x4200000000000000000000000000000000000006",  # WETH (Base)
+    56: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",  # WBNB
+}
+
 # Per-chain keyless public JSON-RPC endpoints. Used by the gas oracle (eth_gasPrice) and the
 # on-chain native->token_out price quoter. The user's own RPC_URL (which may carry an API key) is
 # tried first, but only for its own chain — a mainnet key can't read Arbitrum/Base/BSC gas.

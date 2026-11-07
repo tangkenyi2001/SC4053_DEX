@@ -65,7 +65,7 @@ export function RouteGraph({ route, sourceAddr, targetAddr, resolveLogo, classNa
             <path
               d={e.d}
               fill="none"
-              stroke="hsl(var(--border))"
+              stroke="#000"
               strokeWidth={2}
               strokeLinejoin="round"
               strokeLinecap="round"
