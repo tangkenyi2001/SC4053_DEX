@@ -28,22 +28,25 @@ Two layout notes, in case anyone edits the file:
   longer appear anywhere in the PDF — add them to the submission's cover
   sheet or filename if the marker expects them.
 
-## Figures quoted in the paper
+## Thesis and figures
 
-Section II's coverage and test figures are the ones in the **submitted AI
-Audit Report** (Table 6.1, validation run of 30 September 2026): backend
-100% line / 99 tests, `AggregatorRouter.sol` 100% line and branch / 56 unit
-tests + 4 fork tests, frontend 99.7% / 130 tests, Slither clean. This keeps
-the two graded documents consistent.
+The paper's thesis is deliberately framed to **assume the implementation is
+correct** and analyse the security limitations that are *inherent to the
+meta-DEX aggregator architecture* — each a consequence of the design that no
+amount of correct coding can close, because each reduces to an open problem
+(undecidable calldata validation, bounded on-chain observability, irreducible
+off-chain-provider trust, MEV / the safety–liveness deadline trade-off, and
+cross-chain non-atomicity). It is **not** a bug postmortem: the earlier draft's
+"17 findings / silent fund-loss defect / coverage-didn't-catch-it" narrative and
+the per-finding repair-and-test-name framing were removed at the team's request.
 
-Note for the group: re-running the suites on 7 November 2026 gives lower
-numbers on the current tree (backend 60 tests / 85% statements with
-`app/main.py` untested; router 99.11% line / 89.36% branch; frontend 12
-tests), and there is no `npm run coverage` script in the root
-`package.json`. The codebase has changed since the audit run, so some drift
-is expected — but if anyone re-runs coverage during grading the gap is
-visible. Worth deciding before the demo whether to restore the suites to the
-audited state.
+Consequently the paper **no longer quotes any coverage or test-count figures**.
+The verification point in Section II is made qualitatively ("full coverage and
+clean static analysis still cannot establish these properties, because they are
+not properties of the code"), so the drift between the submitted AI Audit
+Report's 30 Sep 2026 numbers and the current tree is no longer relevant to this
+paper. The LI.FI incident figures (~\$8M / \$11.6M, 2024) are external and cited
+to two independent analyses.
 
 Outstanding `TODO`s: the three author emails, and confirming the AI-usage
 declaration wording against the exact SC4053 policy text.
