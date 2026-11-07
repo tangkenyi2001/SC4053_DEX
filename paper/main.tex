@@ -1,0 +1,279 @@
+\documentclass[conference]{IEEEtran}
+% \IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote; we carry no such footnote.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+% Allow a page to be mostly float with a little text (used by the appendix tables).
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+\begin{document}
+
+\title{Security Issues in AlphaForce Aggregator: A Multi-Chain Meta-DEX Aggregator}
+
+\author{\IEEEauthorblockN{Jonathan Chow Yan Wai}
+\IEEEauthorblockA{U2220548K\\
+\textit{College of Computing}\\
+\textit{and Data Science}\\
+\textit{Nanyang Technological Univ.}\\
+Singapore\\
+TODO: NTU email}
+\and
+\IEEEauthorblockN{Tang Ken Yi}
+\IEEEauthorblockA{U2222309K\\
+\textit{College of Computing}\\
+\textit{and Data Science}\\
+\textit{Nanyang Technological Univ.}\\
+Singapore\\
+TODO: NTU email}
+\and
+\IEEEauthorblockN{Lionel Owen Wijaya}
+\IEEEauthorblockA{U2320502B\\
+\textit{College of Computing}\\
+\textit{and Data Science}\\
+\textit{Nanyang Technological Univ.}\\
+Singapore\\
+TODO: NTU email}
+}
+
+\maketitle
+
+\begin{abstract}
+We analyse the security of AlphaForce Aggregator, a multi-chain meta-DEX aggregator we built for SC4053. Its design rule is that routing happens off-chain and the contract only settles: an engine races five quote providers, ranks them by output net of gas, and returns the winner's own pre-built calldata for the user to execute through our on-chain router on Ethereum, Arbitrum, Base and BSC. We argue that security, rather than privacy or scalability, dominates here, because the router takes custody of user funds and then executes bytes authored by a third-party API. The resulting trust boundary is an \emph{address} allowlist together with balance-delta invariants; it is never the \emph{semantics} of the calldata. We survey router and bridge incidents, vulnerability taxonomies, extractable value and the limits of analysis tooling, then analyse five considerations spanning the settlement contract, the routing engine and the transaction lifecycle, emphasising exposure that remains after our fixes --- including a drain class matching a 2024 incident at a provider we allowlist by address. We propose mitigations, separating implemented from future work, and argue that selector-level calldata validation is the highest-value next control.
+\end{abstract}
+
+\begin{IEEEkeywords}
+blockchain, Ethereum, smart contracts, DEX aggregator, cross-chain bridges, MEV, smart-contract security
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+A public blockchain is a replicated state machine whose transitions are agreed by mutually distrusting parties and published permanently. Anyone may read the state or submit a transaction, and once a transaction is included its effects are effectively irreversible. Smart contracts deployed into that machine therefore have public code, adversarially observable execution, and no way to patch a defect after it has moved funds. The transparency, openness and irreversibility that make decentralised applications valuable also make their failure modes unforgiving.
+
+Three concerns recur in assessing such an application. \emph{Security} asks whether the integrity of its value flows and privileges can be violated; \emph{privacy}, what an observer learns about participants and their intentions; \emph{scalability}, whether throughput and cost permit operation at the intended scale. They are coupled, and part of our argument is that here one is best understood as feeding another.
+
+Our project is a \emph{meta-aggregator} for decentralised exchanges (DEXs). Liquidity for a token pair is spread over many automated market makers (AMMs) and competing aggregators, so a swap against a single venue accepts avoidable price impact. Rather than build an on-chain indexer and split-route solver, we adopted one architectural rule: routing is performed off-chain and the contract only settles. Our FastAPI engine queries five quote sources concurrently --- our internal Tycho-based router \texttt{fynd}, OKX, 0x, Binance and LI.FI --- under a bounded per-provider timeout, and ranks survivors by output net of gas --- $\mathit{net} = \mathit{amount\_out} - \mathit{gas\_cost}$, both as integers in the output token's smallest units, a rule we refer to below as the \emph{net-output rule}. The winning provider's own target contract and pre-built calldata are returned to the browser, and the user settles them through \texttt{AggregatorRouter}, our Solidity 0.8.24 contract, deployed on Ethereum, Arbitrum, Base and BSC. A separate bridge path races cross-chain routes and settles them through the same contract or directly from the wallet. The contract performs no routing of its own: it takes custody, forwards the calldata to an allowlisted target, and enforces the guarantees the calldata cannot enforce for itself.
+
+In this paper we address \textbf{security}. Our contribution is threefold. First, we argue comparatively why security dominates for an application of this shape. Second, we give a threat model for the class of application that executes third-party calldata under custody, grounding each consideration in a specific function or test in our own codebase and emphasising exposure that is residual or inherent rather than already repaired. Third, we propose mitigations, separating those already in our code from future work, and argue that validating calldata at the level of the function selector --- not merely the destination address --- is the highest-value control available to us.
+
+\section{Motivation and Literature Survey}
+
+\subsection{Motivation}
+
+Security concerns us most, and for reasons specific to this application rather than from a general preference for security as a topic.
+
+\textbf{Custody combined with arbitrary execution.} Our router holds a user's input token for one transaction and, while holding it, performs a low-level \texttt{call} whose destination and payload were chosen by a remote HTTP API. Nothing constrains \emph{which function} those bytes invoke on an allowlisted destination. This is not an oversight we can simply correct: it follows from the architectural rule we chose, whose point is that the provider, not us, decides the route. The trust boundary is an address allowlist plus balance invariants, and the exploit class it admits has drained production routers.
+
+\textbf{Failures lose funds, not availability.} A scalability failure degrades to a slower or missing quote. A security failure moves value irreversibly. One of our highest-severity defects was exactly this: leftover native currency was not returned on a swap that did not forward the entire \texttt{msg.value}, so funds accumulated in the router, retrievable only by an administrator. The user receives no error, and that silence is what makes the class dangerous.
+
+\textbf{Cross-chain transfer cannot be guarded from the source chain.} Our \texttt{executeBridge} path enforces no output floor, because no source-chain contract can observe a destination-chain balance. The floor lives in the bridge provider's calldata, so the guarantee is delegated to a third party and its relayers. Bridges have repeatedly been the costliest failure category here, and systematisations attribute much of that to exactly this delegation of verification \cite{b12,b13}.
+
+\textbf{The surface is measured, not hypothetical.} Our issue log recorded seventeen findings at the time of that audit and has grown since, several of high severity, all found despite specification-first and test-first development, full coverage and static analysis. Our validation run of 30 September 2026 reported 100\% line coverage of the backend over 99 tests, 100\% line \emph{and branch} coverage of \texttt{AggregatorRouter.sol} over 56 unit tests plus 4 fork tests replaying real provider calldata against live chain state, and 99.7\% over 130 frontend tests; Slither reported no actionable findings on the contract. None of this prevented the silent fund-loss defect above, because that defect was not an unexecuted line --- it was an unstated invariant. Security here is a design problem, not a testing-effort problem, and the audit literature agrees \cite{b4}. Our implementation was also AI-assisted, a practice for which a controlled study found participants writing less secure code while more confident they had not \cite{b19} --- which argues for design- and property-level controls over more tests of the kind we have.
+
+\textbf{Why not privacy.} The exposure is real: before any transaction exists we transmit the taker's address, the pair and the exact input amount to five centralised APIs, and settlement is permanently public. We subordinate privacy not because it is minor but because here it is an input to the security argument --- leaked intent is monetised by reordering adversaries as sandwiching and insertion attacks \cite{b7,b8}. The privacy weakness \emph{manifests} as financial loss, which strengthens the case for treating security as primary.
+
+\textbf{Why not scalability.} Our design already delegates it. Path-finding is off-chain by rule; a trade's on-chain footprint is one settlement transaction writing no persistent state; and we deploy on rollups, where throughput and fees are properties of the rollup, not our contract. What remains --- the race timeout and third-party rate limits --- is service engineering, not a protocol barrier.
+
+\subsection{Literature Survey}
+
+\textbf{Vulnerability taxonomies.} Systematic treatments of Ethereum contract vulnerabilities classify the recurring pitfalls and trace them to a gap between a developer's mental model and the platform's semantics \cite{b2}. Two entries bear directly on us: reentrancy, since we hand control to an untrusted contract while holding funds, and unconstrained low-level calls, the core of our settlement design. Our own defect distribution matches the taxonomy's emphasis on state and value-flow reasoning over arithmetic.
+
+\textbf{Router and aggregator incidents.} The closest precedent is the LI.FI exploit of 16 July 2024. Independent analyses report that a recently added facet exposed \texttt{depositToGasZipERC20}, which passed user-supplied swap data into a low-level call without validating it --- in one analysis's words --- against a whitelist of approved contract addresses \emph{and functions}; an attacker could therefore cause arbitrary calls, including \texttt{transferFrom} against users holding standing allowances. Reported losses are approximately \$8M by one analysis and \$11.6M by another, and both note an earlier loss of roughly \$600{,}000 in 2022 to the same bug class \cite{b14,b15}. The precedent is unusually close: the LI.FI router both identify as requiring approval revocation, \texttt{0x1231deb6{\ldots}f4eae}, is an address our own registry approves on all four chains.
+
+\textbf{Extractable value.} Work on miner- or maximal-extractable value established that ordering rights within a block are economically valuable and that competition for them can destabilise consensus \cite{b7}. Later work formalised sandwich attacks against AMMs \cite{b8}, measured displacement, insertion and suppression at scale, and quantified extractable value across DeFi; a systematisation of countermeasures concludes none satisfies all the ecosystem's demands \cite{b11}. This literature prices the risk our slippage floor must bound.
+
+\textbf{Analysis tooling and its limits.} Static analysis frameworks \cite{b5} and property-based fuzzers \cite{b6} are standard, and we used the former. Its documented limitation is the one we met: it establishes the absence of recognised patterns, not the presence of an application-specific invariant. The audit-derived study of real defects makes the same point from the other direction \cite{b4} and is the basis for Section~\ref{sec:prop-invariants}.
+
+\textbf{Cross-chain security and standards.} Reviews of bridge incidents classify them by the component whose verification failed --- custodial keys, message verification, or source-side deposit logic --- and enumerate defences for each \cite{b12,b13}. The distinction we take from them, applied in Section~\ref{sec:obs-crosschain}, is between a bridge whose output floor is enforced on-chain and one whose quote is merely signed off-chain. We also use EIP-7528's native-asset address convention as our sentinel for non-ERC-20 assets \cite{b16}, alongside OpenZeppelin's audited reentrancy-guard, pause and two-step ownership components; Permit2-style scoped, expiring approvals \cite{b17} bear on our proposals, not our current code.
+
+\section{Observations and Analysis}
+
+We analyse five considerations, chosen for the exposure that \emph{remains} rather than the difficulty of defects already repaired; where a repair is relevant we name the test pinning it, since a repaired defect is evidence that the surrounding attack surface is genuine. Table~\ref{tab:threat} in the appendix summarises the threat model.
+
+
+\subsection{Unvalidated calldata semantics}
+\label{sec:obs-calldata}
+
+\texttt{executeSwap} validates a deadline, a non-zero amount, distinct input and output tokens, membership of both the destination and the approval spender in \texttt{approvedTargets}, and that neither equals the input token. It then copies the provider's bytes into memory and issues a raw \texttt{call}. Every check is on an \emph{address}; none is on the \emph{payload}. An allowlisted destination may therefore be invoked with any function selector and any arguments the backend supplies.
+
+Our registry approves, per chain, the \texttt{fynd} router, an OKX router and its separate approval spender, the 0x allowance holder, a Binance settlement contract, and the LI.FI diamond. Several are large contracts aggregating many routing functions behind one address, so address-level approval grants a very wide functional surface. The LI.FI incident of Section~II is the realised form of this risk at precisely one of those addresses \cite{b14,b15}: a function reachable on an address integrators trusted forwarded unvalidated user data into a low-level call, and standing allowances were drained via \texttt{transferFrom}.
+
+Two qualifications matter. First, we are structurally immune to the \emph{amplifier} in that incident. The losses fell on users holding effectively unlimited allowances to the exploited contract, whereas our router grants an allowance just before the provider call, resets it to zero immediately after, and holds no balance between transactions --- so there is no standing allowance to convert and no idle inventory to take. Second, our guard rejecting a destination equal to the input token (\texttt{test\_RevertWhen\_TargetEqualsTokenIn} and its spender counterpart) closes only the case of a \emph{token address mistakenly allowlisted}. It does nothing against a hostile or buggy selector on a legitimately allowlisted destination, which is the live form of the class. Our balance-delta check bounds the loss for the swapping user, but a provider contract with its own custody semantics, invoked with a selector we never anticipated, lies outside what our invariants describe.
+
+A related exposure makes this one live. A single owner --- an externally owned account with no timelock or multi-signature scheme --- may add allowlist entries, set the fee, pause settlement, and transfer out any balance held. That key is the pivot: one allowlist write adding an attacker-controlled destination makes the exposure above immediately exploitable for every subsequent user, with no code change and no on-chain signal a user would notice. Two-step ownership handover (\texttt{test\_Ownable2Step\_Handover}) raises the cost of an administrative \emph{mistake}; it gives none against a \emph{compromised} key, which simply performs the legitimate operation.
+
+
+\subsection{Value-flow invariants}
+\label{sec:obs-invariants}
+
+The only thing standing between a user and a provider that misreports its output is the measurement our contract performs for itself: output is the increase in the router's balance of the output token across the provider call, and that increase must reach the caller's floor. Alongside it runs a second, unwritten invariant --- that the router retains nothing of its own after a settlement.
+
+This class is subtle in ways line coverage does not capture, which is why we treat it as a security consideration rather than a list of repairs. Leftover native currency was not returned when a swap forwarded less than the whole \texttt{msg.value} or a provider refunded change, so value accrued silently to the contract; the repair snapshots the pre-call native balance excluding \texttt{msg.value} and returns the difference (\texttt{test\_NativeIn\_RefundsUnforwardedAndProviderRefund}). Identical input and output tokens made the two snapshots collide, so the input just pulled could count as output, and is now rejected outright (\texttt{test\_RevertWhen\_IdenticalTokens}). Fee-on-transfer inputs break the assumption that the amount pulled equals the amount received, which balance-delta accounting absorbs. A fourth case cost gas rather than principal: unbounded revert data from a failed provider call, now capped (\texttt{test\_ReturnBomb\_IsBounded}).
+
+Why the first was both most severe and last found is the analytically important point. It was not an unexecuted branch: the branch ran on every native-input swap and did exactly what it said. What was missing was any statement, anywhere in the suite, that the router's native balance must return to its prior value. Coverage measures which lines a suite reaches, not which properties it asserts, and the gap between the two is where our worst defect lived.
+
+\subsection{Provider responses as a supply chain}
+\label{sec:obs-supplychain}
+
+The engine that chooses what the user signs trusts five external services, and that trust has three distinct weaknesses.
+
+First, \emph{provenance}. The bytes a user signs are authored remotely. Our race isolates each provider behind a timeout and discards any that errors, so one failing upstream cannot fail the response --- correct for availability, unhelpful for integrity: a compromised provider returning well-formed but malicious calldata is, to the solver, indistinguishable from a healthy one. We attest nothing beyond checking that a destination is executable.
+
+Second, the floor is \emph{self-anchored}: it is the winning provider's own reported output reduced by the user's slippage tolerance. The provider whose execution the floor constrains therefore supplies the number it derives from, and we make no cross-provider check even though the race usually holds several comparable quotes. A provider inflating its output wins and then fails that floor, costing gas rather than principal; the reverse error concerns us more, since a lone survivor in a thin race faces no comparison at all.
+
+Third, the \emph{ranking inputs} are attacker-reachable. The net-output rule needs a price to convert gas into output-token units. For providers that do not price their own gas we read an \emph{instantaneous} single-pool quote from an on-chain concentrated-liquidity quoter across several fee tiers --- no time-weighting, no second source. Such a spot quote is manipulable by anyone able to move the probed pool within a block, and the gas price comes from a keyless public endpoint, briefly cached. We know empirically that ranking is corruptible this way, because it was corrupted accidentally: a cache not keyed by chain served one chain's gas price to another, mis-pricing rollup swaps by a large factor and silently violating the net-output rule (repairs pinned by \texttt{test\_gas\_price\_cache\_is\_keyed\_by\_endpoint} and \texttt{test\_rpc\_urls\_for\_other\_chain\_never\_leaks\_mainnet\_rpc}). That an accident achieved it establishes that an adversary can; the consequence is route steering rather than theft.
+
+Two weaknesses compound these. Our executability filter, which drops routes the router cannot settle, returns the unfiltered list when filtering would empty it --- it fails open, so a non-settleable route may still be surfaced. The allowlist it consults is a hand-maintained mirror of the on-chain registry, so the two can drift; both quote endpoints are unauthenticated.
+
+\subsection{Intent leakage and the deadline trade-off}
+\label{sec:obs-mev}
+
+A trade is disclosed twice before it is final: first to five centralised quote APIs, with the taker's address and exact amount, when no transaction exists and the user has committed to nothing; then to everyone, via the public mempool. Against a reordering adversary our only economic defence is the output floor, and the extractable envelope's width is set by the slippage tolerance the user chose. The literature prices this directly: sandwiching and insertion against AMM trades is measured, industrialised activity \cite{b8}, and ordering rights are a traded commodity \cite{b7}. A permissive slippage setting is not a convenience but a budget handed to an adversary.
+
+Our development history adds a measured instance of the trade-off the countermeasure literature predicts \cite{b11}. A short deadline is the obvious control against a stale quote executing at an adverse price, and we initially set ten minutes. Legitimate swaps then began reverting on the deadline check, because wallets that submit through a private relay and re-simulate before inclusion, with a security prompt in between, can hold a transaction longer than that; provider-embedded deadlines were around an hour, so ours was the binding constraint. We raised the default to thirty minutes --- purchasing liveness by widening the window in which a quote may go stale. Safety and liveness are genuinely opposed here, the opposition is quantitative, and the right setting is a measurement of broadcast latency rather than a convention.
+
+\subsection{Cross-chain settlement trust}
+\label{sec:obs-crosschain}
+
+Our bridge path has a structurally weaker guarantee than our swap path, and the contract documents this rather than concealing it. \texttt{executeBridge} performs no output measurement, because the output appears on a chain the contract cannot read. It provides source-side custody, the same allowlist, reentrancy protection, approval reset, refund of unconsumed input, and a fee capped on-chain so a crafted split between the amount pulled and the amount bridged cannot overcharge the caller. The destination floor lives entirely in the provider's calldata. Where no router is configured for the source chain the application falls back to direct wallet execution, with no on-chain enforcement at all and only a client-side check of the destination against one pinned bridge address.
+
+That this is a security property, not a user-experience nuance, was shown by a reverting bridge. The race, ranking on the provider-guaranteed destination minimum, chose a route settling through a relayer whose quote is signed off-chain and valid for seconds. A wallet that delays broadcast and re-simulates invalidates such a deposit, whereas a route enforcing its floor on-chain has nothing to expire. We added configurable exclusion of fragile bridges (\texttt{test\_lifi\_bridge\_denies\_configured\_bridges}), but the current default re-enables the relayer route because it is typically a few percent cheaper --- a deliberate acceptance of a weaker guarantee in exchange for output, and a trade that should be made explicitly rather than inherited from a default. Underlying all of it is non-atomicity: between source deposit and destination delivery the user's funds exist only as a claim on a third party, the failure mode the bridge systematisations find both most common and most costly \cite{b12,b13}.
+
+\section{Proposed Solutions}
+
+We present mitigations in the order of the considerations above, distinguishing throughout between controls already present in our code and controls we propose as future work.
+
+\subsection{Selector-level allowlisting}
+
+
+This is our principal proposal and, we argue, the highest-value control available to us. It is not implemented.
+
+The defect in our trust boundary is that approval is granted per address while the hazard lives per function. We would replace the destination allowlist with a two-level mapping from destination to permitted selector, extract the leading four bytes of the provider's calldata in \texttt{executeSwap} and \texttt{executeBridge}, and reject any call whose selector is not approved for that destination. This narrows a large aggregating contract from its entire public surface to the handful of routing entry points a provider actually returns, and it is exactly the control whose absence the LI.FI analyses identify as the proximate cause --- one recommending explicitly that both permitted destinations and permitted function signatures be restricted \cite{b14,b15}.
+
+Selector filtering alone still permits a correct function called with hostile arguments, so we would add a narrower second layer for the few calldata shapes we can decode: assert that the recipient encoded in the payload is the router itself and that the encoded input amount equals the amount actually pulled. Where a payload is opaque the call is refused rather than trusted, making the control fail closed.
+
+Its costs deserve stating. The mapping must be maintained per provider and re-approved whenever one rotates or upgrades a settlement contract --- a burden on exactly the component that already drifts (Section~\ref{sec:obs-supplychain}). Decoding couples our contract to provider ABIs, which the architectural rule was meant to avoid, so we would confine it to stable, widely used shapes. And it is necessary rather than sufficient: it shrinks the reachable surface without verifying a call's economic effect, which remains the balance-delta floor's job. Its value is converting an unbounded functional surface into an enumerated one.
+
+Because a single key can grant a destination, the control must be paired with governance hardening: the allowlist and recovery functions belong behind a multi-signature owner and a timelock, so adding a destination is observable before it takes effect, converting a silent single-key action into a visible pending change. Two-step ownership handover is already implemented; the pause facility should be driven by event monitoring with an automatic circuit breaker rather than an operator noticing.
+
+\subsection{Invariant and property-based testing}
+\label{sec:prop-invariants}
+
+Proposed. Section~\ref{sec:obs-invariants} argues that our worst defect escaped a suite at full line coverage because coverage does not express properties. The remedy is to state the properties and let a tool search for counterexamples --- invariant testing in Foundry, or a fuzzer such as Echidna \cite{b6} --- over three invariants we can write today: after any successful settlement the router's balance of every asset involved returns to its pre-call value, the property whose absence permitted the native-currency loss; a caller is never left worse off than the floor it supplied; and no allowance the router grants survives its transaction. These are checkable against arbitrary operation sequences and adversarial mock destinations, the regime in which our defects occurred. Static analysis \cite{b5} would be retained as a complement \cite{b4}.
+
+\subsection{Approval hygiene}
+
+Partly implemented. Our router holds no standing allowance and no standing balance: the spender approval is granted immediately before the provider call and reset to zero after, and unspent input is returned. Per Section~\ref{sec:obs-calldata}, this is why the amplifier that made the LI.FI incident expensive does not apply to us; the rejection of a destination equal to the input token is likewise implemented (\texttt{test\_RevertWhen\_TargetEqualsTokenIn}).
+
+We propose in addition to harden the approval a user grants \emph{to} our router, today a conventional ERC-20 approval that users commonly set unlimited, recreating at our boundary the standing-allowance condition we avoid internally. Permit2-style scoped, expiring approvals \cite{b17} would bound that exposure by amount and time, so a future compromise of our contract could not reach allowances granted for earlier trades.
+
+\subsection{Engine integrity}
+
+Partly implemented: per-chain endpoint selection and per-endpoint gas-price caching are in place, with the tests named in Section~\ref{sec:obs-supplychain}, and these restored the net-output rule off mainnet.
+
+We propose five further controls. The on-chain allowlist and its backend mirror should be generated from one source of truth at build time, eliminating drift by construction rather than discipline. The floor should cease to be self-anchored: with several comparable quotes in hand, the engine should reject a winner deviating from the field's median beyond a threshold. Gas and price inputs should be time-weighted and read from more than one source, so no single manipulated pool or endpoint can steer a ranking. The executability filter should fail closed. And quotes should be backend-signed with a short expiry, checked on-chain, letting the router distinguish a payload we produced from a caller's.
+
+\subsection{Extractable value and cross-chain}
+
+Proposed. Against reordering the controls are to reduce disclosure and tighten the floor. A private transaction relay removes the public-mempool disclosure, though not the earlier disclosure to our providers, which is irreducible while routing is delegated --- a reason to prefer a roster we can hold accountable. Slippage should be bounded dynamically from quoted price impact and the pair's volatility rather than offered as a free-text field, since Section~\ref{sec:obs-mev} shows that field is an adversary's budget. The deadline should be set from measured broadcast latency, the lesson of having had to widen ours; the countermeasure systematisation \cite{b11} is clear that no scheme resolves this, so the goal is a defensible trade-off, not elimination.
+
+For cross-chain settlement we propose that the race prefer, at comparable output, bridges whose destination floor is enforced on-chain over those whose quotes are merely signed off-chain --- letting durability of the guarantee enter the ranking key rather than output alone, which inverts our current default. Where a bridge supports destination-side verification by light client or attestation, that should be preferred over a trusted relayer set \cite{b12,b13}. Meanwhile the in-flight state should be surfaced explicitly, since non-atomicity is a risk users currently bear without being told.
+
+\section{Conclusion}
+
+We have addressed \textbf{security}, among security, privacy and scalability, for AlphaForce Aggregator. Security dominates for reasons intrinsic to the design: the contract takes custody and then executes calldata authored by a third party, so its trust boundary is an address allowlist and a set of balance invariants rather than the meaning of what it executes; its failures lose funds silently; its cross-chain path cannot enforce a destination floor from the source chain; and the exposure is measured, since a high-severity silent-loss defect survived full line and branch coverage and a clean static-analysis pass. Privacy reinforces that argument rather than competing with it, leaked intent being monetised as financial loss, and scalability is already delegated by the design.
+
+Our contribution is a threat model, not a defect list. We analysed five considerations across the settlement contract, the routing engine and the transaction lifecycle, tied each to a function or test in our own code, and emphasised what remains exposed: calldata semantics behind an address-only allowlist, with a 2024 incident at an address we ourselves allowlist as the realised precedent; invariant-shaped rather than line-shaped assurance; a single administrative key as the pivot for that path; a floor anchored to a figure supplied by the party it constrains; and a cross-chain guarantee delegated to a relayer by default. We proposed mitigations for each, separating implemented from prospective, and argued that validating the function selector addresses the largest share of that surface.
+
+\section*{Declaration of AI Usage}
+
+In accordance with NTU policy on generative artificial intelligence, we declare that AI tools were used in preparing this paper: a large-language-model assistant helped locate and verify claims against our codebase and assisted with literature discovery, drafting, editing and LaTeX formatting. Every technical claim about our implementation was verified by the authors against the repository, the figures in Section~II by re-running the suites, and every reference for existence, authorship and venue. The authors take full responsibility for the content and any errors. The project analysed here was itself AI-assisted, documented separately in our AI Audit Report; this declaration concerns only the writing of this paper. \textbf{TODO:} confirm against the AI-usage policy issued for SC4053.
+
+\begin{thebibliography}{00}
+\bibitem{b2} N. Atzei, M. Bartoletti, and T. Cimoli, ``A survey of attacks on Ethereum smart contracts (SoK),'' in \emph{Principles of Security and Trust (POST)}, LNCS 10204, 2017, pp. 164--186.
+\bibitem{b4} A. Groce, J. Feist, G. Grieco, and M. Colburn, ``What are the actual flaws in important smart contracts (and how can we find them)?,'' in \emph{Financial Cryptography and Data Security (FC)}, LNCS 12059, 2020, pp. 634--653.
+\bibitem{b5} J. Feist, G. Grieco, and A. Groce, ``Slither: A static analysis framework for smart contracts,'' in \emph{Proc. 2nd IEEE/ACM Int. Workshop on Emerging Trends in Software Engineering for Blockchain (WETSEB)}, 2019, pp. 8--15.
+\bibitem{b6} G. Grieco, W. Song, A. Cygan, J. Feist, and A. Groce, ``Echidna: Effective, usable, and fast fuzzing for smart contracts,'' in \emph{Proc. 29th ACM SIGSOFT Int. Symp. Software Testing and Analysis (ISSTA)}, 2020, pp. 557--560.
+\bibitem{b7} P. Daian, S. Goldfeder, T. Kell, Y. Li, X. Zhao, I. Bentov, L. Breidenbach, and A. Juels, ``Flash boys 2.0: Frontrunning in decentralized exchanges, miner extractable value, and consensus instability,'' in \emph{Proc. IEEE Symp. Security and Privacy (SP)}, 2020, pp. 910--927.
+\bibitem{b8} L. Zhou, K. Qin, C. F. Torres, D. V. Le, and A. Gervais, ``High-frequency trading on decentralized on-chain exchanges,'' in \emph{Proc. IEEE Symp. Security and Privacy (SP)}, 2021, pp. 428--445.
+\bibitem{b11} L. Heimbach and R. Wattenhofer, ``SoK: Preventing transaction reordering manipulations in decentralized finance,'' in \emph{Proc. 4th ACM Conf. Advances in Financial Technologies (AFT)}, 2022, pp. 47--60.
+\bibitem{b12} S.-S. Lee, A. Murashkin, M. Derka, and J. Gorzny, ``SoK: Not quite water under the bridge: Review of cross-chain bridge hacks,'' arXiv:2210.16209, 2022.
+\bibitem{b13} M. Zhang, X. Zhang, J. Barbee, Y. Zhang, and Z. Lin, ``SoK: Security of cross-chain bridges: Attack surfaces, defenses, and open problems,'' arXiv:2312.12573, 2023.
+\bibitem{b14} SolidityScan, ``Li.Fi hack analysis,'' 2024. \url{https://blog.solidityscan.com/li-fi-hack-analysis-521388128d22/}.
+\bibitem{b15} Verichains, ``LI.FI attack: Arbitrary calls and infinite approval risk,'' 19 Jul. 2024. \url{https://blog.verichains.io/p/lifi-attack-arbitrary-calls-and-infinite}.
+\bibitem{b16} ``ERC-7528: ETH (native asset) address convention,'' Ethereum Improvement Proposals, no. 7528, Oct. 2023. \url{https://eips.ethereum.org/EIPS/eip-7528}.
+\bibitem{b17} Uniswap Labs, ``Permit2,'' 2022. \url{https://github.com/Uniswap/permit2}.
+\bibitem{b19} N. Perry, M. Srivastava, D. Kumar, and D. Boneh, ``Do users write more insecure code with AI assistants?,'' in \emph{Proc. ACM SIGSAC Conf. Computer and Communications Security (CCS)}, 2023, pp. 2785--2799.
+\end{thebibliography}
+
+
+\appendices
+
+\begin{table*}[!t]
+\caption{Trust boundaries in AlphaForce Aggregator and the exposure remaining after our mitigations.}
+\label{tab:threat}
+\centering
+\footnotesize
+\begin{tabular}{|p{1.8cm}|p{3.2cm}|p{4.5cm}|p{6.3cm}|}
+\hline
+\textbf{Boundary} & \textbf{What crosses it} & \textbf{What we enforce} & \textbf{Residual exposure} \\
+\hline
+Settlement contract & Provider-authored calldata; destination and spender addresses & Address allowlist; destination $\neq$ input token; \texttt{nonReentrant}; \texttt{whenNotPaused}; deadline; balance-delta \texttt{minOut}; approval reset to zero; refund of unspent input & Calldata \emph{semantics} unvalidated --- any approved destination is reachable with any selector (\S\ref{sec:obs-calldata}). Assurance is invariant-shaped, not line-shaped: a high-severity silent-loss defect escaped full line coverage (\S\ref{sec:obs-invariants}) \\
+\hline
+Administration & Authority over allowlist, fee, pause and recovery & Single owner; two-step ownership handover; hard-capped fee & No timelock or multisig; one allowlist write makes \S\ref{sec:obs-calldata} immediately exploitable (\S\ref{sec:obs-calldata}) \\
+\hline
+Routing engine & Five third-party responses: amounts, gas estimates, destinations, calldata & Per-provider timeout; provider errors isolated; executability filter against a mirrored allowlist & Floor derived from the winner's own reported figure; spot-price ranking input; filter fails open; quote endpoints unauthenticated (\S\ref{sec:obs-supplychain}) \\
+\hline
+Transaction lifecycle & Trade intent, to five APIs and then to the public mempool & User-chosen slippage as an on-chain floor; absolute deadline & Ordering is adversarial and intent is disclosed twice; tightening the deadline measurably cost liveness (\S\ref{sec:obs-mev}). No enforceable destination floor cross-chain; off-chain-signed quotes expire in flight (\S\ref{sec:obs-crosschain}) \\
+\hline
+\end{tabular}
+\end{table*}
+
+\section{Threat Model and Issue Inventory}
+
+Table~\ref{tab:threat} sets out each trust boundary in the application, what crosses it, what we enforce there, and the exposure that remains. Table~\ref{tab:issues} lists the findings referenced in Section~III with the component affected and whether exposure of that class remains after the repair; severities are our own assessment.
+
+
+The full log is maintained at \texttt{docs/BACKLOG.md}; Section~II's coverage and test figures are those of our validation run of 30 September 2026.
+
+\begin{table}[!ht]
+\caption{Findings cited in this paper, by component and residual class.}
+\label{tab:issues}
+\centering
+\footnotesize
+\begin{tabular}{|p{0.6cm}|p{0.9cm}|p{2.5cm}|p{2.6cm}|}
+\hline
+\textbf{Log} & \textbf{Sev.} & \textbf{Finding} & \textbf{Class after repair} \\
+\hline
+11 & High & Native currency not refunded in \texttt{executeSwap} & Repaired; invariant class remains (\S\ref{sec:obs-invariants}) \\
+\hline
+6, 10 & High & Chain-agnostic configuration and gas-price cache corrupted net-output ranking & Repaired; ranking inputs remain manipulable (\S\ref{sec:obs-supplychain}) \\
+\hline
+14 & Low & Approval-drain defended only by the allowlist & Backstop added; selector surface remains (\S\ref{sec:obs-calldata}) \\
+\hline
+12 & Med & Unbounded revert data from the provider call & Repaired; bounded prefix \\
+\hline
+13, 15 & Low & Degenerate inputs: identical tokens, zero amount & Repaired; rejected outright \\
+\hline
+16 & Low & Single-step ownership transfer & Two-step handover; key compromise remains (\S\ref{sec:obs-calldata}) \\
+\hline
+18 & Med & Deadline shorter than wallet broadcast latency & Widened; safety traded for liveness (\S\ref{sec:obs-mev}) \\
+\hline
+19 & Med & Bridge revert via an off-chain-signed relayer quote & Exclusion available; re-enabled by default (\S\ref{sec:obs-crosschain}) \\
+\hline
+\end{tabular}
+\end{table}
+
+\end{document}
