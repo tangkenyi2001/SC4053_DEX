@@ -1,0 +1,72 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\abx@aux@refcontext{none/global//global/global/global}
+\@writefile{toc}{\contentsline {chapter}{Abstract}{1}{Doc-Start}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {1}Initial Specification \& System Scope}{1}{chapter.1}\protected@file@percent }
+\newlabel{ch:spec}{{1}{1}{Initial Specification \& System Scope}{chapter.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {1.1}Problem statement}{1}{section.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.2}Core requirements}{1}{section.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.3}Smart-contract logic}{2}{section.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {1.4}UI features}{2}{section.1.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {2}Development Methodology \& AI Tooling Infrastructure}{2}{chapter.2}\protected@file@percent }
+\newlabel{ch:methodology}{{2}{2}{Development Methodology \& AI Tooling Infrastructure}{chapter.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.1}Tools used}{2}{section.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.2}Specification files}{2}{section.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.3}How AI fit into the team}{3}{section.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {3}Specification Engineering \& Prompt Logs}{3}{chapter.3}\protected@file@percent }
+\newlabel{ch:prompts}{{3}{3}{Specification Engineering \& Prompt Logs}{chapter.3}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.1}Implementation prompt (contract).}{3}{lstlisting.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {4}AI-Generated Architecture}{4}{chapter.4}\protected@file@percent }
+\newlabel{ch:architecture}{{4}{4}{AI-Generated Architecture}{chapter.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Frontend tier: quotes from the off-chain backend, transaction via the wallet.}}{4}{figure.4.1}\protected@file@percent }
+\newlabel{fig:frontend}{{4.1}{4}{Frontend tier: quotes from the off-chain backend, transaction via the wallet}{figure.4.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Off-chain engine: adapters race in parallel and the solver ranks by net output.}}{5}{figure.4.2}\protected@file@percent }
+\newlabel{fig:offchain}{{4.2}{5}{Off-chain engine: adapters race in parallel and the solver ranks by net output}{figure.4.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces On-chain settlement: the router forwards allowlisted calldata and enforces \texttt  {minOut} by balance delta.}}{5}{figure.4.3}\protected@file@percent }
+\newlabel{fig:onchain}{{4.3}{5}{On-chain settlement: the router forwards allowlisted calldata and enforces \texttt {minOut} by balance delta}{figure.4.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.4}{\ignorespaces The router's two paths: same-chain swap (output measured on-chain) vs.\ cross-chain bridge (output on the destination chain, guaranteed by the bridge's calldata).}}{5}{figure.4.4}\protected@file@percent }
+\newlabel{fig:routerflow}{{4.4}{5}{The router's two paths: same-chain swap (output measured on-chain) vs.\ cross-chain bridge (output on the destination chain, guaranteed by the bridge's calldata)}{figure.4.4}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {5}Problems Discovered \& Vulnerability Analysis}{5}{chapter.5}\protected@file@percent }
+\newlabel{ch:problems}{{5}{5}{Problems Discovered \& Vulnerability Analysis}{chapter.5}{}}
+\gdef \LT@i {\LT@entry 
+    {1}{19.14462pt}\LT@entry 
+    {1}{108.39842pt}\LT@entry 
+    {1}{95.2538pt}\LT@entry 
+    {1}{99.6331pt}\LT@entry 
+    {1}{111.16374pt}}
+\@writefile{lot}{\contentsline {table}{\numberline {5.1}{Summary of problems and vulnerabilities discovered.}}{6}{table.5.1}\protected@file@percent }
+\newlabel{tab:problems}{{5.1}{6}{Summary of problems and vulnerabilities discovered}{table.5.1}{}}
+\newlabel{lst:ev-native}{{5.1}{7}{Passing regression for the native-refund fix (\texttt {forge test -vv}, 2026-09-30)}{lstlisting.5.1}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {5.1}Passing regression for the native-refund fix (\texttt  {forge test -vv}, 2026-09-30).}{7}{lstlisting.5.1}\protected@file@percent }
+\newlabel{lst:ev-drain}{{5.2}{8}{Passing defense-in-depth guards against the approval-drain vector (\texttt {forge test -vv}, 2026-09-30)}{lstlisting.5.2}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {5.2}Passing defense-in-depth guards against the approval-drain vector (\texttt  {forge test -vv}, 2026-09-30).}{8}{lstlisting.5.2}\protected@file@percent }
+\newlabel{lst:ev-chain}{{5.3}{9}{Passing regressions for the single-chain ranking fixes (\texttt {uv run pytest -v}, 2026-09-30)}{lstlisting.5.3}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {5.3}Passing regressions for the single-chain ranking fixes (\texttt  {uv run pytest -v}, 2026-09-30).}{9}{lstlisting.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {6}Validation Process \& Testing Strategy}{9}{chapter.6}\protected@file@percent }
+\newlabel{ch:validation}{{6}{9}{Validation Process \& Testing Strategy}{chapter.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6.1}Test-driven development}{9}{section.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.2}Validation methods}{9}{section.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.3}Coverage results}{10}{section.6.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6.1}{\ignorespaces Line coverage across the three stacks (\texttt  {npm run coverage}, 2026-09-30).}}{10}{table.6.1}\protected@file@percent }
+\newlabel{tab:coverage}{{6.1}{10}{Line coverage across the three stacks (\texttt {npm run coverage}, 2026-09-30)}{table.6.1}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {7}Improvements \& Refinements}{10}{chapter.7}\protected@file@percent }
+\newlabel{ch:improvements}{{7}{10}{Improvements \& Refinements}{chapter.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7.1}Extensions}{11}{section.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7.2}Trimming what the AI over-built}{11}{section.7.2}\protected@file@percent }
+\abx@aux@cite{0}{peng2023copilot}
+\abx@aux@segm{0}{0}{peng2023copilot}
+\@writefile{toc}{\contentsline {chapter}{\numberline {8}Lessons Learned}{12}{chapter.8}\protected@file@percent }
+\newlabel{ch:lessons}{{8}{12}{Lessons Learned}{chapter.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8.1}AI as a pair programmer}{12}{section.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8.2}Where AI excelled}{12}{section.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8.3}Where AI failed}{12}{section.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8.4}Recommendations}{12}{section.8.4}\protected@file@percent }
+\abx@aux@cite{0}{perry2023insecure}
+\abx@aux@segm{0}{0}{perry2023insecure}
+\@writefile{toc}{\contentsline {chapter}{References}{13}{Item.4}\protected@file@percent }
+\abx@aux@read@bbl@mdfivesum{4467948F6EF62F7EF7B8865C6299FD89}
+\abx@aux@defaultrefcontext{0}{peng2023copilot}{none/global//global/global/global}
+\abx@aux@defaultrefcontext{0}{perry2023insecure}{none/global//global/global/global}
+\gdef \@abspage@last{14}

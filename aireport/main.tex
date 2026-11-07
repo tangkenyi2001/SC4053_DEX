@@ -1,0 +1,102 @@
+% ============================================================
+%  SC4053 Blockchain Technology — AI Audit Report
+%  AlphaForce Aggregator (a meta-DEX aggregator)
+%  Formatting adapted from the NTU CCDS FYP template (ntu.tex).
+%  Compile:  latexmk -pdf main.tex     (needs biber for the bibliography)
+% ============================================================
+\documentclass[pdftex, 12pt, a4paper]{report}
+\usepackage{newtxtext, newtxmath}
+\usepackage[top=2.6cm, bottom=2.6cm, left=2.8cm, right=2.8cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage[pdftex]{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{parskip}
+\usepackage{placeins}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, shapes.geometric}
+\usepackage[style=ieee, sorting=none]{biblatex}
+
+\addbibresource{bib.bib}
+\setstretch{1.15}
+
+% ---------- compact layout: make chapters flow inline (no forced page break) ----------
+% The report class starts every \chapter on a new page; with 8 required sections that
+% alone exceeds the page budget. Reclassify \chapter as a non-breaking heading (but give
+% it generous surrounding space) so the report reads as a continuous, comfortably spaced
+% document rather than one chapter per page.
+\titleclass{\chapter}{straight}
+\titleformat{\chapter}[hang]{\normalfont\LARGE\bfseries}{\thechapter\quad}{0pt}{}
+\titlespacing*{\chapter}{0pt}{4.2ex plus 1ex minus .2ex}{2.4ex plus .2ex}
+\setlength{\parskip}{6pt plus 1.5pt}
+% keep floats near their text so short sections don't get pushed to fresh pages
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\setlength{\cftfigindent}{0pt}
+\setlength{\cfttabindent}{0pt}
+\renewcommand{\cftdotsep}{1}
+
+% ---------- code listing style (from template) ----------
+\lstdefinestyle{apirequest}{
+	basicstyle=\ttfamily\small,
+	frame=single,
+	breaklines=true,
+	columns=fullflexible,
+	keepspaces=true,
+	showstringspaces=false,
+	aboveskip=8pt,
+	belowskip=8pt,
+	xleftmargin=4pt,
+	xrightmargin=4pt
+}
+\lstset{style=apirequest}
+
+% ---------- document metadata (change these) ----------
+\title{\uppercase{AI Audit Report: AlphaForce Aggregator}}
+\newcommand\coursecode{SC4053}
+\newcommand\coursename{Blockchain Technology}
+\author{Jonathan Chow Yan Wai \\ Tang Ken Yi \\ Lionel Owen Wijaya}
+\date{2026}
+
+% expose title/author/date as \thetitle etc. for the cover pages
+\makeatletter
+\let\thetitle\@title
+\let\theauthor\@author
+\let\thedate\@date
+\makeatother
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\input{cover.tex}
+
+\setcounter{page}{1}
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
+
+\input{abstract.tex}
+
+% ---------- the eight required sections (proj_req.md §2.1) ----------
+\input{01_specification.tex}
+\input{02_methodology.tex}
+\input{03_prompt_logs.tex}
+\input{04_architecture.tex}
+\input{05_problems.tex}
+\input{06_validation.tex}
+\input{07_improvements.tex}
+\input{08_lessons.tex}
+
+\printbibliography[heading=bibintoc,title={References}]
+
+\end{document}

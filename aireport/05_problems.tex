@@ -1,0 +1,125 @@
+\chapter{Problems Discovered \& Vulnerability Analysis}
+\label{ch:problems}
+% Comprehensive inventory. Source = docs/BACKLOG.md Problems & Vulnerability Log.
+% For every MAJOR issue, use the four-part breakdown (proj_req.md §2.2).
+
+This chapter lists the bugs and vulnerabilities we found while auditing the AI-generated code,
+logged in \texttt{docs/BACKLOG.md} as we found each one; the \#\,numbers below are its log rows.
+We logged seventeen issues in total. Table~\ref{tab:problems} summarises the eight most significant
+--- every \textbf{HIGH} and \textbf{MED}, plus the approval-drain \textbf{LOW} (\#14), whose blast
+radius (draining standing user approvals) warrants a deep dive --- and we examine the three
+highest-impact in detail. The remaining low-severity items (degenerate-input guards, single-step
+ownership, and some frontend display and React-key fixes) stay in the backlog. Each fix in the
+table ships with a regression test, named in its last column.
+
+% Make underscores in long \texttt{} identifiers breakable so the narrow table columns
+% don't overflow into the margin; scoped to this table only.
+\begingroup
+\renewcommand{\_}{\discretionary{}{}{}\char`\_\discretionary{}{}{}}
+\footnotesize
+\begin{longtable}{@{}p{0.03\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}@{}}
+  \caption{Summary of problems and vulnerabilities discovered.}
+  \label{tab:problems}\\
+  \toprule
+  \textbf{\#} & \textbf{Issue} & \textbf{Why AI erred} & \textbf{Why problematic} & \textbf{Fix \& evidence} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{5}{c}{\tablename\ \thetable\ -- continued}\\
+  \toprule
+  \textbf{\#} & \textbf{Issue} & \textbf{Why AI erred} & \textbf{Why problematic} & \textbf{Fix \& evidence} \\
+  \midrule
+  \endhead
+  \midrule \multicolumn{5}{r}{\emph{continued on next page}}\\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+
+  6 & \textbf{[HIGH]} \texttt{chain\_id} global; L2 swaps priced with mainnet gas & Spec assumed one chain; chain dimension hardcoded, quoter seeded mainnet-only & Off-mainnet net-output ranking violated; a costlier route can win on gross & Per-request \texttt{chain\_id} to all adapters; per-chain RPC + quoter. \texttt{test\_rpc\_urls\_for\_other\_chain...} \\ \midrule
+  7 & \textbf{[MED]} OKX approve-spender cached in one un-keyed slot & ``Stable per chain'' read as ``stable, period'' & Returns chain A's spender on later chains $\to$ failed/unsafe approvals & Cache keyed by \texttt{chain\_id}. \texttt{test\_okx\_uses\_request\_chain...} \\ \midrule
+  8 & \textbf{[MED]} Gas normalisation assumed native $=$ ETH & Mainnet-centric ``wrapped native $=$ WETH'' baked into the oracle & On BSC gas is BNB $\to$ unpriceable $\to$ 0 $\to$ gross ranking & Per-chain wrapped-native map + PancakeSwap V3 quoter. \texttt{test\_token\_out\_per\_wei\_bsc...} \\ \midrule
+  9 & \textbf{[MED]} Single global router address in all adapters & One env var for ``the router'' under a single-chain assumption & Calldata bound to the wrong custody contract on other chains & \texttt{router\_address\_for(chain\_id)} resolves per chain. \texttt{test\_router\_address\_only...} \\ \midrule
+  10 & \textbf{[HIGH]} Gas-price cache not keyed by chain & Cache written for a single-chain backend; TTL slot keyed nothing & L2s served the first chain's gas price ($\sim$50--150$\times$ too high); silent mis-ranking & Key cache by RPC endpoint. \texttt{test\_gas\_price\_cache\_is\_keyed\_by\_endpoint} \\ \midrule
+  11 & \textbf{[HIGH]} Native ETH never refunded in \texttt{executeSwap} & Refund logic written for the ERC-20 path only; no reasoning about native leftovers or a target returning ETH & Silent user fund loss on every native swap not forwarding 100\% of \texttt{msg.value}; owner-only recovery & Snapshot native balance excl.\ \texttt{msg.value}; refund delta to caller. \texttt{test\_NativeIn\_\allowbreak Refunds\allowbreak Unforwarded...} \\ \midrule
+  12 & \textbf{[MED]} Returndata bomb on the provider call & Idiomatic high-level \texttt{call} + bubble-everything; returndata size treated as trusted & A hostile/buggy allowlisted target returns $\sim$100\,KB to grief the caller's gas & Assembly call ignoring returndata on success; copy $\le$256 B on failure. \texttt{test\_ReturnBomb\_IsBounded} \\ \midrule
+  14 & \textbf{[LOW]} Approval-drain rested solely on the allowlist & Documented the vector but relied on one admin control, no in-function backstop & One bad \texttt{setTargetApproval} of a token re-opens the drain of standing approvals & Reject \texttt{target}/\texttt{allowanceTarget} $=$ \texttt{tokenIn}. \texttt{test\_RevertWhen\_TargetEqualsTokenIn} \\
+\end{longtable}
+\endgroup
+
+Two patterns stand out: the contract bugs (\#11, \#12, \#14) cluster around \emph{cross-transaction
+value flows and state}, and the backend bugs (\#6--\#10) share one root cause: \emph{an assumption
+that held only on the one chain the code was first written for}.
+
+
+Here we dive into the three most severe issues.
+
+\subsection*{Major issue 1: native ETH silently lost in \texttt{executeSwap} (Log \#11)}
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
+  \item[Why AI erred] The dust-refund logic sat only in the ERC-20 branch; the AI never reasoned
+        that a native-in swap may not forward all of \texttt{msg.value}, or that a target can send ETH
+        \emph{back}; it optimised the path it wrote rather than enumerating where value accumulates.
+  \item[Why problematic] Silent user fund loss on every native swap leaving ETH behind; the leftover
+        accrued to the router, recoverable only by the owner.
+  \item[Fix] Two lines working together in \texttt{AggregatorRouter.sol}. \emph{Snapshot} (step~1):
+        \texttt{nativeBefore = address(this).balance - msg.value} --- pre-existing stray ETH only,
+        excluding the incoming value. \emph{Refund} (step~6): when \texttt{tokenOut != NATIVE},
+        \texttt{\_sendNative(msg.sender, address(this).balance - nativeBefore)}, which returns both
+        the unforwarded value and any provider ETH refund to the caller.
+  \item[Evidence] \texttt{test\_NativeIn\_RefundsUnforwardedAndProviderRefund}
+        (\texttt{AggregatorRouterHardening.t.sol:180}) is a strong proof because it exercises
+        \emph{both} leak sources at once: it sends \texttt{amountIn = 1\,ETH}, forwards only
+        \texttt{0.8} (0.2 unforwarded), and the target consumes \texttt{0.5} while refunding
+        \texttt{0.3} back. It then asserts the user is out only \texttt{0.5\,ETH} and
+        \texttt{address(router).balance == 0}. On the pre-fix code the 0.5\,ETH leftover would have
+        been stranded in the router and this assertion fails; the fixed contract passes
+        (Listing~\ref{lst:ev-native}).
+\end{description}
+\begin{lstlisting}[caption={Passing regression for the native-refund fix (\texttt{forge test -vv}, 2026-09-30).},label={lst:ev-native}]
+Ran 1 test for test/AggregatorRouterHardening.t.sol:AggregatorRouterHardeningTest
+[PASS] test_NativeIn_RefundsUnforwardedAndProviderRefund() (gas: 243492)
+Suite result: ok. 1 passed; 0 failed; 0 skipped
+\end{lstlisting}
+
+\subsection*{Major issue 2: approval-drain with a single point of failure (Log \#14)}
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
+  \item[Why AI erred] It identified the drain vector (\texttt{target == someToken} +
+        \texttt{transferFrom} on standing approvals) but defended it with the owner allowlist alone,
+        trusting the allowlist would never hold a token address, with no in-function backstop.
+  \item[Why problematic] The allowlist becomes a single point of failure: one mistaken
+        \texttt{setTargetApproval} of a token silently re-opens the drain.
+  \item[Fix] Defense-in-depth: reject any swap where \texttt{target}/\texttt{allowanceTarget} equals
+        \texttt{tokenIn} (\texttt{InvalidTarget}); same guard on \texttt{executeBridge}.
+  \item[Evidence] \texttt{test\_RevertWhen\_TargetEqualsTokenIn} and its \texttt{AllowanceTarget}
+        counterpart craft a swap that mis-uses \texttt{tokenIn} as the settlement call/spender and
+        assert it reverts with \texttt{InvalidTarget}; both pass (Listing~\ref{lst:ev-drain}).
+\end{description}
+\begin{lstlisting}[caption={Passing defense-in-depth guards against the approval-drain vector (\texttt{forge test -vv}, 2026-09-30).},label={lst:ev-drain}]
+Ran 2 tests for test/AggregatorRouterHardening.t.sol:AggregatorRouterHardeningTest
+[PASS] test_RevertWhen_AllowanceTargetEqualsTokenIn() (gas: 106149)
+[PASS] test_RevertWhen_TargetEqualsTokenIn() (gas: 105799)
+Suite result: ok. 2 passed; 0 failed; 0 skipped
+\end{lstlisting}
+
+\subsection*{Major issue 3: single-chain assumptions corrupt net-output ranking (Logs \#6, \#10)}
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=0pt]
+  \item[Why AI erred] The backend was first written for Ethereum only, baking the chain into
+        \texttt{config.py}, a mainnet-only quoter, and a gas-price cache that keyed nothing. Adding
+        multi-chain, the AI threaded the parameter through the obvious call sites but not the caches
+        that silently encoded the old assumption.
+  \item[Why problematic] Silent ranking violations off mainnet: an un-keyed cache prices an L2 swap
+        with Ethereum gas ($\sim$50--150$\times$ too high), and a mainnet-only quoter makes a provider
+        without self-priced gas rank on \emph{gross} output, so a costlier route can win.
+  \item[Fix] Per-request \texttt{chain\_id} through all adapters; per-chain RPC and quoters (Uniswap
+        V3; PancakeSwap V3 on BSC); gas-price and spender caches keyed by chain/endpoint.
+  \item[Evidence] Found by a live smoke test (identical 3.3633\,gwei across three chains); pinned by
+        \texttt{test\_gas\_price\_cache\_is\_keyed\_by\_endpoint} (two endpoints must not share a
+        cached price), \texttt{test\_rpc\_urls\_for\_other\_chain\_never\_leaks\_mainnet\_rpc} (an L2
+        never inherits the mainnet key), and \texttt{test\_token\_out\_per\_wei\_bsc\_targets\_pancake\_quoter}
+        (BSC quotes against PancakeSwap V3, so BNB gas is priced). All pass
+        (Listing~\ref{lst:ev-chain}), and the re-run shows distinct per-chain gas.
+\end{description}
+\begin{lstlisting}[caption={Passing regressions for the single-chain ranking fixes (\texttt{uv run pytest -v}, 2026-09-30).},label={lst:ev-chain}]
+tests/test_pricing.py::test_gas_price_cache_is_keyed_by_endpoint PASSED           [ 33%]
+tests/test_config.py::test_rpc_urls_for_other_chain_never_leaks_mainnet_rpc PASSED [ 66%]
+tests/test_pricing.py::test_token_out_per_wei_bsc_targets_pancake_quoter PASSED   [100%]
+============================== 3 passed in 0.02s ===============================
+\end{lstlisting}

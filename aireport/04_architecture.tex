@@ -1,0 +1,42 @@
+\chapter{AI-Generated Architecture}
+\label{ch:architecture}
+% Structural design, contract interfaces, state management first proposed by AI.
+
+We designed the high-level architecture and drew every diagram in this chapter ourselves,
+\textbf{without AI}. It is a three-tier structure: a thin client, an off-chain routing engine, and a
+minimal on-chain settlement contract (Figures~\ref{fig:frontend}--\ref{fig:routerflow}). Drawing
+it ourselves was what let us drive the AI rather than the other way round: because we had already
+settled the tiers, the boundaries between them, and where each responsibility lived, we could point
+the AI at one component at a time and have it fill in the concrete structure (the module breakdown,
+contract interface, adapter classes, and state model) against a design we already understood,
+instead of asking it to invent an architecture we would then have to reverse-engineer.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.42\textwidth]{figures/frontend.png}
+  \caption{Frontend tier: quotes from the off-chain backend, transaction via the wallet.}
+  \label{fig:frontend}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{figures/offchain.png}
+  \caption{Off-chain engine: adapters race in parallel and the solver ranks by net output.}
+  \label{fig:offchain}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/onchain.png}
+  \caption{On-chain settlement: the router forwards allowlisted calldata and enforces \texttt{minOut}
+    by balance delta.}
+  \label{fig:onchain}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/router-flow.png}
+  \caption{The router's two paths: same-chain swap (output measured on-chain) vs.\ cross-chain bridge
+    (output on the destination chain, guaranteed by the bridge's calldata).}
+  \label{fig:routerflow}
+\end{figure}

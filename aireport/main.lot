@@ -1,0 +1,13 @@
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {1.1}{\ignorespaces Initial specification, by feature area (from the project brief).}}{3}{table.1.1}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {2.1}{\ignorespaces Toolchain, by tier, driven through Claude Code.}}{7}{table.2.1}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {5.1}{Summary of problems and vulnerabilities discovered.}}{19}{table.5.1}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {6.1}{\ignorespaces Validation layers and their coverage.}}{28}{table.6.1}%
+\contentsline {table}{\numberline {6.2}{\ignorespaces Test coverage of the AI-assisted codebase (\texttt {npm run coverage}, 2026-09-30).}}{29}{table.6.2}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }

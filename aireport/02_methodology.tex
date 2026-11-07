@@ -1,0 +1,33 @@
+\chapter{Development Methodology \& AI Tooling Infrastructure}
+\label{ch:methodology}
+% Workflow + toolchain: which AI assistants/agents, custom scripts/spec files,
+% how AI fit into division of labor and decision-making.
+
+\section{Tools used}
+We built the project with \textbf{Claude Code}, Anthropic's command-line coding agent, driving it
+across all three stacks (contract, backend, and frontend) from a single session per task.
+
+\section{Specification files}
+We wrote the specification files ourselves first, before generating any code, and used them to drive
+the AI. Writing down the context up front was what let the LLM generate code that fit our design more deterministically.
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=1pt]
+  \item[\texttt{CLAUDE.md}: the main spec.] The architectural rule, the net-output formula, the
+        monorepo layout, and the conventions to follow. Loaded automatically each session.
+  \item[\texttt{docs/architecture.md}: the design doc.] The component diagram, data model, and how
+        the backend ranks and races providers. This included how the frontend, onchain and offchain services interacted with each other.
+\end{description}
+
+\section{How AI fit into the team}
+We did the design first, before using AI: we discussed and whiteboarded it as a team. The
+high-level architecture and diagrams
+(Chapter~\ref{ch:architecture}) were decided by hand, and we specified the interfaces (function
+signatures, parameters, types, and return shapes such as the \texttt{SwapParams} struct and the
+\texttt{NormalizedQuote} fields) so the AI filled in the bodies rather than inventing APIs. Together
+with writing the test first, this made our workflow specification-driven development plus TDD.
+
+The working loop was simple: a member framed a task and pointed the AI at the relevant spec; Claude
+Code implemented across the stacks and ran the tests until they passed; we then read every diff and
+accepted, fixed, or re-prompted. Architectural decisions (the off-chain/on-chain split, which
+providers to use, bridge mode) were still driven by us, while the AI implemented them according to the tests.
+Because the code written by AI was still bounded by our tests, we did not accept
+anything until an independent test pinned the behaviour.

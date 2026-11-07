@@ -1,0 +1,53 @@
+\chapter{Lessons Learned}
+\label{ch:lessons}
+% Where AI excelled, where it failed, recommendations for future AI-driven dApps.
+
+\section{AI as a pair programmer}
+The clearest way to describe how we worked is pair programming: the AI drove (it typed the code),
+and we navigated (we decided what to build, why, and whether each line was right). Pair programming
+only works when the navigator knows what they are doing. If you cannot tell a correct suggestion
+from a plausible-looking wrong one, you are not directing the AI at all, you are chasing it, and the
+speed it appears to give back is spent re-reading and re-prompting output you cannot evaluate,
+exactly the ``symptom-only prompt produces a plausible non-fix'' loop of Chapter~\ref{ch:prompts}.
+Our design-first, test-first discipline was what kept us in the navigator's seat rather than running
+in circles behind the tool.
+
+\section{Where AI excelled}
+Claude Code is good at generating code when given a specific scope. Given a human-designed
+architecture, it scaffolded a working polyglot monorepo (contract, engine, and frontend, each with
+tests) faster while adhering to the architecture we defined. This matches the measured effect of these tools: in a controlled trial, developers
+using GitHub Copilot completed a task about 56\% faster than those without~\cite{peng2023copilot}.
+For well-specified corrective tasks (symptom + mechanism + required regression test) it was fast and
+reliable.
+
+\section{Where AI failed}
+The audit revealed two consistent blind spots behind almost every logged issue.
+\textbf{Cross-transaction state and value flows:} the AI reasons well about the path it writes but
+under-enumerates where value can leak across a transaction (native-refund loss, returndata bomb,
+identical-token collision, single-allowlist drain), the failures most dangerous in a contract
+because they lose funds silently. \textbf{Stale assumptions:} the backend cluster (Logs \#6--\#10)
+all trace to an assumption true only when the code was first written (one chain), encoded in caches
+that keyed nothing.
+
+\section{Recommendations}
+\begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Design first, then delegate, down to the interface.} Fix the high-level architecture
+        and invariants (here, the diagrams and \texttt{CLAUDE.md}) \emph{and} the function signatures
+        before engaging AI, so it fills in bodies against fixed contracts rather than inventing APIs.
+  \item \textbf{Work test-first.} Decide the test that pins behaviour independently, then have AI
+        implement to it, so the AI's blind spot cannot be baked into both code and test.
+  \item \textbf{Stay the navigator.} Review every fund-moving path for value flows, and audit the
+        assumptions behind caches and ``constant'' config; ask of each change: \emph{what was assumed
+        here that a later change could invalidate?}
+  \item \textbf{Prove the real integration.} Fork tests with real provider calldata and live smoke
+        tests caught bugs no mocked unit test could; for a dApp settling third-party calldata, the
+        mock/real gap is where the money is.
+\end{enumerate}
+
+\noindent In short, AI was able to multiply our efforts, but its \emph{security} still came from
+human-led design and adversarial, test-first auditing aimed precisely at where AI is weakest. This
+is why the tool pays off most for people who already know the domain: knowing DEX mechanics, custody,
+and where value moves in a swap is what let us specify the right interfaces, spot the missing
+native-refund branch, and write the tests that caught it, and it is the users who engage this
+critically who get the most out of the tool~\cite{perry2023insecure}. The more you understand the
+problem, the more of the AI's speed you can actually keep, AI for breadth, humans for depth.

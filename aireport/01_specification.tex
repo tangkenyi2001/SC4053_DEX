@@ -1,0 +1,40 @@
+\chapter{Initial Specification \& System Scope}
+\label{ch:spec}
+% Core requirements, smart-contract logic, and UI features intended
+% BEFORE engaging AI tools.
+
+\section{Problem statement}
+Liquidity on Ethereum is fragmented across many venues: constant-product, concentrated-liquidity,
+and stable-swap pools, and increasingly proprietary AMMs (propAMMs). The same pair trades in several
+at once, so swapping on one pool means accepting avoidable price impact, and existing aggregators
+typically show only a final quote, not the path. The project is to build an aggregator that searches
+for efficient routes across Ethereum liquidity, treats external aggregators and propAMMs as
+additional sources, and improves \emph{net output (after gas)} over a single-pool swap while
+presenting the result transparently.
+
+\section{Core requirements}
+Given a token pair and an input amount, the system
+finds a good route across Ethereum liquidity, treating external aggregators (OKX, 0x, Binance,
+LI.FI) and our internal Tycho router \texttt{fynd} as quote sources queried in parallel. Every
+candidate is ranked by \emph{net output}, output minus gas, not gross, and the best one is returned
+with a transaction ready for the user to sign and settle on-chain through our own router.
+
+Routing is done off-chain, and the contract
+only settles. Building an on-chain indexer and split-route solver would be large and hard to audit,
+so we delegate routing to the providers and keep the contract minimal. Two other rules hold
+throughout: all token amounts are handled as integers in smallest units (no floats), and ranking is
+always by net output, never gross. We also added support for multiple chains (Ethereum, Arbitrum, Base,
+BSC) and a bridge mode (Chapter~\ref{ch:improvements}).
+
+\section{Smart-contract logic}
+The contract, \texttt{AggregatorRouter} settles the route the backend
+picked. It takes the input token, forwards the provider's pre-built calldata to an allowlisted
+target contract, checks the output against \texttt{minOut} by measuring the balance delta, resets
+the approval, refunds any leftover input, and pays the user. It also enforces a \texttt{deadline},
+is \texttt{nonReentrant} and pausable, and keeps the target allowlist and fee config under owner
+control.
+
+\section{UI features}
+The frontend lets the user pick a token pair and enter an amount, then shows the winning quote
+alongside the other candidates and the network cost behind the ranking. It provides a slippage
+setting, wallet connection, token approval, and transaction status.

@@ -255,3 +255,17 @@ async def test_fynd_route_hops_use_our_native_sentinel_not_address_zero():
     # ERC-20 addresses are untouched in both directions.
     assert q.route.hops[0].token_out.lower() == WETH.lower()
     assert q.route.hops[1].token_out.lower() == USDC.lower()
+
+
+async def test_fynd_raises_when_status_success_but_no_transaction():
+    # Encoding failed: status is success but no transaction to submit.
+    req = QuoteRequest(token_in=WETH, token_out=USDC, amount_in="1", slippage_bps=50)
+    bad = {"orders": [{"status": "success", "transaction": None}]}
+    async with respx.mock:
+        respx.post(QUOTE_URL).mock(return_value=httpx.Response(200, json=bad))
+        async with httpx.AsyncClient() as client:
+            try:
+                await FyndProvider(_settings(), client).get_quote(req)
+                assert False, "expected ValueError"
+            except ValueError as e:
+                assert "no transaction" in str(e)

@@ -1,0 +1,58 @@
+\chapter{Validation Process \& Testing Strategy}
+\label{ch:validation}
+% Unit tests (Foundry/pytest/vitest), static analysis (Slither), manual review,
+% testnet simulation.
+
+\section{Test-driven development}
+Because we were working with AI, we needed a way to validate the code generated, and  testing was our main check on it.
+Hence, we designed the intended behaviour of a unit (especially each contract path and the
+net-output/gas math) which was pinned by a test \emph{before or alongside} the implementation, and the AI
+was told to make that test pass rather than to write the code and its tests together. This mattered
+because an AI that writes both in one pass tends to miss the same blind spot into each; deciding the
+test first is what caught, and now guards against, the defects in Chapter~\ref{ch:problems}. 
+After all, how can you ask an LLM to check itself?
+
+\section{Validation methods}
+We validated the code in the four ways.
+
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=2pt]
+  \item[Unit tests.] We used \textbf{Foundry} to cover the contract's functionality and every revert (deadline,
+        slippage, allowlist, identical/zero inputs, invalid native value), fee math, access control,
+        reentrancy, dust/native refunds, and the returndata bound (56 tests). We used \textbf{\texttt{pytest}} for the backend which covers ranking, the timeout/fallback race, the per-chain gas/price caches,
+        and each adapter with providers mocked (99 tests). \textbf{Frontend Vitest} plus \texttt{tsc}
+        covers components, hooks, and types.
+  \item[Fork and live simulation.] Foundry fork tests run \emph{real} provider calldata through a
+        freshly deployed router against live mainnet and L2 state and assert output $\ge$
+        \texttt{minOut}; they skip when \texttt{RPC\_URL} is unset. We also ran live smoke tests
+        against the running backend, one of which (identical gas across three chains) is what
+        surfaced the gas-price cache bug in Chapter~\ref{ch:problems}.
+  \item[Static analysis.] \textbf{Slither} runs on \texttt{AggregatorRouter}; after the fixes it
+        reports no actionable issues, and the residual flags (guarded-reentrancy false positives, the
+        intended deadline check, and by-design native payout \texttt{call}s) are triaged in the
+        backlog.
+  \item[Manual code review.] Because AI code that passes its own tests is not validated code, we read
+        every diff line by line, focusing on the contract and the value/gas math. Reading the code
+        this way did two things for us: it kept us up to date with what the AI had actually
+        implemented, so we always understood the current state of the codebase and could prompt it
+        accurately, and it caught most of the bugs in Chapter~\ref{ch:problems}. Each bug found this
+        way was then locked in with a named regression test.
+\end{description}
+
+\section{Coverage results}
+We measured coverage across all three stacks with \texttt{npm run coverage} and reached high line
+coverage everywhere: 100\% on the backend and contract, and 99.7\% on the frontend
+(Table~\ref{tab:coverage}, run of 2026-09-30).
+\begin{table}[H]
+  \centering
+  \caption{Line coverage across the three stacks (\texttt{npm run coverage}, 2026-09-30).}
+  \label{tab:coverage}
+  \begin{tabular}{@{}lccl@{}}
+    \toprule
+    \textbf{Stack} & \textbf{Line coverage} & \textbf{Tests} & \textbf{Scope} \\
+    \midrule
+    Backend (\texttt{app/})       & 100.0\% & 99  & solver, pricing, endpoints, 5 adapters + bridge \\
+    Contracts (\texttt{src/})     & 100.0\% & 56  & \texttt{AggregatorRouter.sol} (line + branch); +4 fork \\
+    Frontend (\texttt{src/})      & 99.7\%  & 130 & components, hooks, and lib logic \\
+    \bottomrule
+  \end{tabular}
+\end{table}

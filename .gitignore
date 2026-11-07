@@ -20,6 +20,18 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
+# Coverage reports (all stacks)
+.coverage
+.coverage.*
+coverage/
+coverage.json
+htmlcov/
+lcov.info
+*.lcov
+coverage-final.json
+coverage-summary.md
+coverage-report.txt
+
 # Foundry / contracts
 packages/contracts/out/
 packages/contracts/cache/
@@ -34,3 +46,21 @@ packages/contracts/lib/
 
 # Claude Code (share settings.json + commands; keep personal local settings out)
 .claude/settings.local.json
+
+# Overleaf Connect
+.overleafconnect
+*.aux
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+*.out
+*.toc
+*.pdf
+*.nav
+*.snm
+*.vrb
+*.lot
+*.lof
+%OUTDIR%/
