@@ -48,5 +48,5 @@ Report's 30 Sep 2026 numbers and the current tree is no longer relevant to this
 paper. The LI.FI incident figures (~\$8M / \$11.6M, 2024) are external and cited
 to two independent analyses.
 
-Outstanding `TODO`s: the three author emails, and confirming the AI-usage
-declaration wording against the exact SC4053 policy text.
+No outstanding `TODO`s. The AI-usage declaration was kept as written; no
+course-specific policy wording was found to check it against.
